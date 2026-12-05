@@ -14,7 +14,7 @@ A safety net for a GitHub Projects board, meant to run on a schedule (for exampl
    - Reopens closed issues whose card was moved out of Done **after** the issue closed.
    - The board's built-in "Item reopened" workflow then moves the card to Todo, so after 30 seconds the step puts it back in the column it was moved to.
    - This step runs even when step 2 failed.
-4. **Refine rough issues** ([`find-rough.sh`](find-rough.sh), `claude-code-action`, [`check-refined.sh`](check-refined.sh)), optional:
+4. **Refine rough issues** ([`find-rough.sh`](find-rough.sh), [`write-prompt.sh`](write-prompt.sh), `claude-code-action`, [`check-refined.sh`](check-refined.sh)), optional:
    - Runs the `refine-issue` skill on rough issues of the owner. Thus issues in repos with no [refine-issue](../refine-issue) workflow get refined too. See [Refining rough issues](#refining-rough-issues).
    - Skips with a notice when `claude-token` or `mcp-token` is empty.
    - These steps run even when step 2 or 3 failed.
@@ -134,7 +134,7 @@ Claude's edits and comments show the owner of `mcp-token` as the author.
 |---|---|
 | [`action.yml`](action.yml) | Inputs and the steps |
 | [`add-missing.sh`](add-missing.sh), [`fill-defaults.sh`](fill-defaults.sh), [`reopen-moved.sh`](reopen-moved.sh) | One script per step |
-| [`find-rough.sh`](find-rough.sh), [`check-refined.sh`](check-refined.sh) | Find the rough issues and write the prompt before the refine, and check the issues after it |
+| [`find-rough.sh`](find-rough.sh), [`write-prompt.sh`](write-prompt.sh), [`check-refined.sh`](check-refined.sh) | Find the rough issues and write one prompt for them before the refine, and check the issues after it |
 | [`../refine-issue/`](../refine-issue) | The prompt, the Claude settings and the MCP config that the refine uses |
 | [`../../lib/board.sh`](../../lib/board.sh) | Board queries and updates shared with the other actions |
 | [`../../tests/board-sweep/`](../../tests/board-sweep) | Tests for the scripts with a fake `gh` |

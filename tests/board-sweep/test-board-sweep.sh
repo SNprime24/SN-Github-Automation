@@ -218,8 +218,7 @@ output_has() {
 }
 
 find_env=(CLAUDE_TOKEN=oauth-secret MCP_TOKEN=mcp-secret REFINE_MODEL=some-model REFINE_MAX_TURNS=5
-  REFINE_SINCE=2026-11-01 REFINE_LIMIT=2 SKIP_REPOS=private-notes MCP_CONFIG="$work/mcp.json"
-  GITHUB_OUTPUT="$work/output")
+  REFINE_SINCE=2026-11-01 REFINE_LIMIT=2 SKIP_REPOS=private-notes GITHUB_OUTPUT="$work/output")
 
 reset_data
 items_page "$(issue_card someone/app 11 2026-11-03T00:00:00Z SomeOne),
@@ -247,25 +246,29 @@ run_case "finds only the oldest rough issues of the owner, up to the limit" \
 someone/app 1 https://github.com/someone/app/issues/1
 someone/app 11 https://github.com/someone/app/issues/11" \
   "${find_env[@]}"
-output_has "writes the issues, the prompt for all of them and the turns for all of them" \
+output_has "writes the issues and the turns for all of them" \
   "ready=true" \
   "max-turns=10" \
   "someone/app 1 https://github.com/someone/app/issues/1" \
   "someone/app 11 https://github.com/someone/app/issues/11" \
+  "!someone/lib 12"
+
+: >"$work/output"
+run_case "writes the prompt without errors" \
+  "$action/write-prompt.sh" 0 \
+  "" \
+  "" \
+  GITHUB_OUTPUT="$work/output" REPO_OWNER=someone \
+  ISSUES="someone/app 1 https://github.com/someone/app/issues/1
+someone/app 11 https://github.com/someone/app/issues/11"
+output_has "writes one prompt for all the issues" \
+  "prompt<<PROMPT_" \
   "- #1 in someone/app" \
   "- #11 in someone/app" \
   "Use the issue-workflow:refine-issue skill on issue #<number> in <repo>." \
   "The owner is the repo owner, someone." \
   "use get_file_contents." \
-  "!#12" \
   "!{{"
-mcp_headers=$(jq -r '.mcpServers.github.headers | "\(.Authorization) \(.["X-MCP-Toolsets"])"' "$work/mcp.json")
-if [[ $mcp_headers == "Bearer mcp-secret context,issues,labels,repos" ]]; then
-  echo "PASS  writes the MCP config with the MCP token and the repos toolset"
-else
-  echo "FAIL  writes the MCP config with the MCP token and the repos toolset: $mcp_headers"
-  failures=$((failures + 1))
-fi
 
 : >"$work/output"
 run_case "finds no rough issues after a later start date" \

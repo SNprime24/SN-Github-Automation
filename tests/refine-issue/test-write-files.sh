@@ -39,6 +39,15 @@ else
   result "MCP config has the server, the token and the toolsets" fail "$(cat "$work/mcp.json")"
 fi
 
+MCP_TOOLSETS=context,issues,labels,repos GITHUB_TOKEN=secret MCP_CONFIG="$work/mcp.json" \
+  bash "$action_dir/write-mcp-config.sh"
+toolsets=$(jq -r '.mcpServers.github.headers["X-MCP-Toolsets"]' "$work/mcp.json")
+if [[ $toolsets == "context,issues,labels,repos" ]]; then
+  result "MCP_TOOLSETS changes the toolsets" ok
+else
+  result "MCP_TOOLSETS changes the toolsets" fail "$toolsets"
+fi
+
 if ((failures)); then
   echo "$failures case(s) failed"
   exit 1

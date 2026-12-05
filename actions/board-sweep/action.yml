@@ -120,21 +120,35 @@ runs:
         REFINE_MAX_TURNS: ${{ inputs.refine-max-turns }}
         REFINE_SINCE: ${{ inputs.refine-since }}
         REFINE_LIMIT: ${{ inputs.refine-limit }}
-        MCP_CONFIG: ${{ runner.temp }}/sweep-mcp-config.json
       run: bash "$GITHUB_ACTION_PATH/find-rough.sh"
+
+    # The same step as in refine-issue. The repos toolset gives Claude get_file_contents.
+    - name: Write the prompt and the MCP config
+      id: prepare
+      if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
+      shell: bash
+      env:
+        ISSUES: ${{ steps.rough.outputs.issues }}
+        REPO_OWNER: ${{ inputs.owner }}
+        GITHUB_TOKEN: ${{ inputs.mcp-token }}
+        MCP_TOOLSETS: context,issues,labels,repos
+        MCP_CONFIG: ${{ runner.temp }}/sweep-mcp-config.json
+      run: |
+        bash "$GITHUB_ACTION_PATH/write-prompt.sh"
+        bash "$GITHUB_ACTION_PATH/../refine-issue/write-mcp-config.sh"
 
     # One run refines all the issues. The "github" server from --mcp-config replaces the built-in server.
     # No checkout: the files of the sweep repo are not about the issues. Claude reads the files of each
     # issue's repo with get_file_contents.
     - name: Refine rough issues
-      if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
+      if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
       uses: anthropics/claude-code-action@v1
       with:
         claude_code_oauth_token: ${{ inputs.claude-token }}
         github_token: ${{ github.token }}
         plugin_marketplaces: https://github.com/SNprime24/SN-Github-Automation.git
         plugins: issue-workflow@sn-github-automation
-        prompt: ${{ steps.rough.outputs.prompt }}
+        prompt: ${{ steps.prepare.outputs.prompt }}
         settings: ${{ github.action_path }}/../refine-issue/settings.json
         claude_args: |
           --model ${{ inputs.refine-model }}

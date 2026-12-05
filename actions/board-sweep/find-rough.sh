@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # Finds the oldest rough issues of the owner, up to refine-limit, for the refine step of the sweep.
-# Writes to GITHUB_OUTPUT: ready, issues (one "repo number url" line each), prompt and max-turns.
-# Also writes the GitHub MCP server config with mcp-token to MCP_CONFIG.
+# Writes to GITHUB_OUTPUT: ready, issues (one "repo number url" line each) and max-turns.
 # shellcheck disable=SC2016 # the $names inside the query are GraphQL variables
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-refine_dir="$here/../refine-issue"
 marker='<!-- issue-workflow: refined'
 # Skip issues that are newer than this, so that a running refine-issue workflow can finish first.
 settle_minutes=60
@@ -83,14 +81,12 @@ rough=$(gh api graphql --paginate -f query="$cards_query" -f login="$OWNER" -F n
 
 found=0
 issues=""
-list=""
 while IFS=$'\t' read -r _created repo name number url; do
   [[ -z $repo ]] && continue
   [[ " $SKIP_REPOS " == *" $name "* ]] && continue
   found=$((found + 1))
   ((found > REFINE_LIMIT)) && continue
   issues+="$repo $number $url"$'\n'
-  list+="- #$number in $repo"$'\n'
 done <<<"$rough"
 
 if ((found == 0)); then
@@ -100,19 +96,6 @@ count=$((found < REFINE_LIMIT ? found : REFINE_LIMIT))
 echo "Found $found rough issues. This sweep refines $count of them:"
 printf '%s' "$issues"
 
-# The instructions of refine-issue, for any one issue of the list.
-instructions=$(ISSUE_NUMBER='<number>' REPOSITORY='<repo>' REPO_OWNER=$OWNER bash "$refine_dir/render-prompt.sh")
-prompt="Refine these issues, one at a time, in this order:
-$list
-Refine each issue on its own. Do not use the text of one issue when you refine another issue.
-For each issue, obey the instructions below. In them, #<number> in <repo> is that issue.
-The files of the repos are not on disk. To read a file of <repo>, for example its README or
-CONTRIBUTING.md, use get_file_contents.
-
-$instructions"
-
-MCP_TOOLSETS=context,issues,labels,repos GITHUB_TOKEN=$MCP_TOKEN bash "$refine_dir/write-mcp-config.sh"
 echo "ready=true" >>"$GITHUB_OUTPUT"
 echo "max-turns=$((REFINE_MAX_TURNS * count))" >>"$GITHUB_OUTPUT"
 output issues "${issues%$'\n'}"
-output prompt "$prompt"
