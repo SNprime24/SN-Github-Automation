@@ -7,7 +7,7 @@ The action skips the issue with a notice, and does not fail, in these cases:
 - The event is not `issues` with the action `opened`.
 - A different user than the repo owner wrote the issue. Thus no other user can give Claude instructions in an issue body.
 - The issue body has the `issue-workflow: refined` marker, for example an issue from `create-issue`.
-- `claude-token` or `mcp-token` is empty.
+- `claude-token` is empty.
 
 ## Usage
 
@@ -45,21 +45,22 @@ jobs:
       - uses: SNprime24/SN-Github-Automation/actions/refine-issue@v2
         with:
           claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          mcp-token: ${{ secrets.REFINE_MCP_TOKEN }}
           model: claude-sonnet-5-5
           max-turns: 40
 ```
 
-A repo without the 2 secrets can have the same job. The job ends with a notice. The [main README](../../README.md#refining-new-issues-automatically) tells how to add the secrets and test the job.
+Always set `permissions:` on the job. Without it, the `GITHUB_TOKEN` of the job gets the default permissions of the repo, and these can include write access to everything.
+
+A repo without the `CLAUDE_CODE_OAUTH_TOKEN` secret can have the same job. The job ends with a notice. The [main README](../../README.md#refining-new-issues-automatically) tells how to add the secret and test the job.
 
 ## Inputs
 
-None have defaults. A run with both tokens and a missing input fails with an error naming it.
+None have defaults. A run with `claude-token` and a missing input fails with an error naming it.
 
 | Input | Required | What it is |
 |---|---|---|
 | `claude-token` | no | A Claude Code OAuth token, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. Make it with `claude setup-token`. The runs use the limits of your Claude plan. If it is empty, the action skips with a notice. |
-| `mcp-token` | no | A fine-grained personal access token for the GitHub MCP server, usually `${{ secrets.REFINE_MCP_TOKEN }}`. Give it access to the repo, with **Issues: Read and write**. If it is empty, the action skips with a notice. |
+| `mcp-token` | no | Not used. The action gives the GitHub MCP server the `GITHUB_TOKEN` of the job. The input stays, so that old callers do not break. Remove it from your caller. |
 | `model` | yes | The Claude model that refines the issue, for example `claude-sonnet-5-5`. |
 | `max-turns` | yes | The maximum number of turns for Claude, for example `40`. A turn is one reply of Claude, often with a tool call. The run stops after this number, also when the refine is not done. A higher number costs more. |
 
@@ -71,7 +72,8 @@ None have defaults. A run with both tokens and a missing input fails with an err
 
 ## What Claude can do
 
-- Claude gets the GitHub MCP server with `mcp-token`, and only its issue and label tools.
+- Claude gets the GitHub MCP server with the `GITHUB_TOKEN` of the job, and only its issue and label tools. Thus its edits and comments show `github-actions[bot]` as the author.
+- The token has only the permissions of the job, and it expires when the job ends.
 - Claude can read the files of the repo.
 - Claude cannot run `Bash`, edit files, use the web or ask questions.
 - Claude writes open questions in one comment on the issue.
@@ -83,7 +85,7 @@ To change what Claude does, change [`prompt.md`](prompt.md). To change the tools
 
 - **Runner:** Linux with `bash` and `jq`. GitHub's `ubuntu-latest` runners have both.
 - **Trigger:** an `issues` event. The action refines only on `opened`, and skips `reopened` with a notice.
-- **Job permissions:** `contents: read` and `issues: write`, for the `GITHUB_TOKEN` of `claude-code-action`.
+- **Job permissions:** `contents: read` and `issues: write`, for the `GITHUB_TOKEN` of `claude-code-action` and the GitHub MCP server.
 
 ## Files
 
@@ -93,6 +95,6 @@ To change what Claude does, change [`prompt.md`](prompt.md). To change the tools
 | [`check-issue.sh`](check-issue.sh) | Decides if the action refines the issue, or skips it with a notice |
 | [`prompt.md`](prompt.md) | The prompt for Claude |
 | [`settings.json`](settings.json) | Claude Code settings: the tools that Claude can and cannot use |
-| [`write-prompt.sh`](write-prompt.sh) | Fills in the issue number and repo in the prompt |
-| [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with `mcp-token` |
+| [`write-prompt.sh`](write-prompt.sh) | Fills in the issue number, repo and repo owner in the prompt |
+| [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with the `GITHUB_TOKEN` and the toolsets |
 | [`../../tests/refine-issue/`](../../tests/refine-issue) | Tests for the scripts |

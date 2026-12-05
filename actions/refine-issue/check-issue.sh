@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes ready=true to GITHUB_OUTPUT only for a new issue from the repo owner, with no marker, when both tokens are set.
+# Writes ready=true to GITHUB_OUTPUT only for a new issue from the repo owner, with no marker, when claude-token is set.
 
 set -euo pipefail
 
@@ -18,7 +18,7 @@ fi
 if [[ $ISSUE_BODY == *"<!-- issue-workflow: refined"* ]]; then
   skip "The issue has the issue-workflow marker already"
 fi
-if [[ -z $CLAUDE_TOKEN || -z $MCP_TOKEN ]]; then
-  skip "No claude-token or mcp-token was given (are the CLAUDE_CODE_OAUTH_TOKEN and REFINE_MCP_TOKEN secrets set in this repo?)"
+if [[ -z $CLAUDE_TOKEN ]]; then
+  skip "No claude-token was given (is the CLAUDE_CODE_OAUTH_TOKEN secret set in this repo?)"
 fi
 echo "ready=true" >>"$GITHUB_OUTPUT"

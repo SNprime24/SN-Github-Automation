@@ -80,7 +80,6 @@ jobs:
         uses: ./actions/refine-issue
         with:
           claude-token: ''
-          mcp-token: ''
           model: some-model
           max-turns: 1
       - name: Check that add-to-board and refine-issue skipped and the others failed

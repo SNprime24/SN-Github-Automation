@@ -115,16 +115,12 @@ The skills use the GitHub and GitHub Projects MCP servers, and fall back to the 
 The [`refine-issue`](actions/refine-issue) action refines a rough issue when you open it. It runs [`claude-code-action`](https://github.com/anthropics/claude-code-action) with the `refine-issue` skill of this plugin. All its code is in this repo, so a change here reaches every caller on `@v2` after the next release.
 
 1. Add a `refine` job to the caller of `add-to-board`, next to the `add` job. The [action's README](actions/refine-issue/README.md#usage) has the job to copy. Use a separate job, because the refine needs more time and more permissions than the `add` job.
-2. Add the 2 repository secrets (**Settings → Secrets and variables → Actions**):
-
-   | Secret | Value |
-   |---|---|
-   | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude token. Make it with `claude setup-token`. The runs use the limits of your Claude plan. |
-   | `REFINE_MCP_TOKEN` | A fine-grained personal access token for the GitHub MCP server. Give it access to the repo, with **Issues: Read and write**. |
-
+2. Add the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (**Settings → Secrets and variables → Actions**). Make the token with `claude setup-token`. The runs use the limits of your Claude plan.
 3. Open a rough issue. After a few minutes, it has a clear title, body, issue type and labels.
 
-If one of the secrets is not set, the job ends with a notice and does not fail. Thus you can add the job to a repo without the secrets.
+If the secret is not set, the job ends with a notice and does not fail. Thus you can add the job to a repo without the secret.
+
+The GitHub MCP server gets the `GITHUB_TOKEN` of the job, so you do not need a personal access token. Claude's edits and comments show `github-actions[bot]` as the author.
 
 The action skips issues from a different user than the repo owner, so no other user can give Claude instructions in an issue body. It also skips issues that have the `issue-workflow: refined` marker, for example issues from `create-issue`. Claude gets only the GitHub MCP tools for issues and labels, and can read the files of the repo. It cannot run `Bash`, edit files or ask questions. It writes open questions in one comment on the issue.
 
