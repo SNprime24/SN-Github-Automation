@@ -14,6 +14,12 @@ inputs:
       Fine-grained personal access token for the GitHub MCP server, with Issues read and write, usually
       `secrets.REFINE_MCP_TOKEN`. If it's empty, the action skips with a notice instead of failing.
     required: false
+  model:
+    description: Claude model that refines the issue, for example `claude-sonnet-5-5`.
+    required: true
+  max-turns:
+    description: Maximum number of turns for Claude. The run stops after this number, also when the refine is not done.
+    required: true
 
 outputs:
   ran:
@@ -35,6 +41,14 @@ runs:
         CLAUDE_TOKEN: ${{ inputs.claude-token }}
         MCP_TOKEN: ${{ inputs.mcp-token }}
       run: bash "$GITHUB_ACTION_PATH/check-issue.sh"
+
+    - name: Check inputs
+      if: steps.check.outputs.ready == 'true'
+      shell: bash
+      env:
+        MODEL: ${{ inputs.model }}
+        MAX_TURNS: ${{ inputs.max-turns }}
+      run: bash "$GITHUB_ACTION_PATH/../../lib/require-inputs.sh" MODEL MAX_TURNS
 
     - name: Check out the repo
       if: steps.check.outputs.ready == 'true'
@@ -66,8 +80,8 @@ runs:
         plugins: issue-workflow@sn-github-automation
         prompt: ${{ steps.prepare.outputs.prompt }}
         claude_args: |
-          --model claude-sonnet-5-5
-          --max-turns 40
+          --model ${{ inputs.model }}
+          --max-turns ${{ inputs.max-turns }}
           --mcp-config ${{ runner.temp }}/refine-mcp-config.json
           --allowedTools "Skill,Read,Glob,Grep,mcp__github__get_me,mcp__github__issue_read,mcp__github__issue_write,mcp__github__list_issue_types,mcp__github__list_label,mcp__github__get_label,mcp__github__add_issue_comment"
           --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,AskUserQuestion"

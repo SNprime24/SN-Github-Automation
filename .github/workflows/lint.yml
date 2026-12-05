@@ -81,6 +81,8 @@ jobs:
         with:
           claude-token: ''
           mcp-token: ''
+          model: some-model
+          max-turns: 1
       - name: Check that add-to-board and refine-issue skipped and the others failed
         env:
           ITEM_ID: ${{ steps.board.outputs.item-id }}

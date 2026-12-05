@@ -46,18 +46,22 @@ jobs:
         with:
           claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           mcp-token: ${{ secrets.REFINE_MCP_TOKEN }}
+          model: claude-sonnet-5-5
+          max-turns: 40
 ```
 
 A repo without the 2 secrets can have the same job. The job ends with a notice. The [main README](../../README.md#refining-new-issues-automatically) tells how to add the secrets and test the job.
 
 ## Inputs
 
-None have defaults.
+None have defaults. A run with both tokens and a missing input fails with an error naming it.
 
 | Input | Required | What it is |
 |---|---|---|
 | `claude-token` | no | A Claude Code OAuth token, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. Make it with `claude setup-token`. The runs use the limits of your Claude plan. If it is empty, the action skips with a notice. |
 | `mcp-token` | no | A fine-grained personal access token for the GitHub MCP server, usually `${{ secrets.REFINE_MCP_TOKEN }}`. Give it access to the repo, with **Issues: Read and write**. If it is empty, the action skips with a notice. |
+| `model` | yes | The Claude model that refines the issue, for example `claude-sonnet-5-5`. |
+| `max-turns` | yes | The maximum number of turns for Claude, for example `40`. A turn is one reply of Claude, often with a tool call. The run stops after this number, also when the refine is not done. A higher number costs more. |
 
 ## Outputs
 
