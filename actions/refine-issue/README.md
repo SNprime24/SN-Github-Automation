@@ -94,6 +94,7 @@ To change what Claude does, change [`prompt.md`](prompt.md). To change the tools
 | [`check-issue.sh`](check-issue.sh) | Decides if the action refines the issue, or skips it with a notice |
 | [`prompt.md`](prompt.md) | The prompt for Claude |
 | [`settings.json`](settings.json) | Claude Code settings: the tools that Claude can and cannot use |
-| [`write-prompt.sh`](write-prompt.sh) | Fills in the issue number, repo and repo owner in the prompt |
+| [`render-prompt.sh`](render-prompt.sh) | Prints the prompt with the issue number, repo and repo owner filled in. The refine step of [`board-sweep`](../board-sweep) uses it too. |
+| [`write-prompt.sh`](write-prompt.sh) | Writes the prompt from `render-prompt.sh` to the step outputs |
 | [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with the `GITHUB_TOKEN` and the toolsets |
 | [`../../tests/refine-issue/`](../../tests/refine-issue) | Tests for the scripts |

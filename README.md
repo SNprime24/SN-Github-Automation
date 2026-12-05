@@ -124,6 +124,8 @@ The GitHub MCP server gets the `GITHUB_TOKEN` of the job. Claude's edits and com
 
 The action skips issues from a different user than the repo owner, so no other user can give Claude instructions in an issue body. It also skips issues that have the `issue-workflow: refined` marker, for example issues from `create-issue`. Claude gets only the GitHub MCP tools for issues and labels, and can read the files of the repo. It cannot run `Bash`, edit files or ask questions. It writes open questions in one comment on the issue.
 
+Repos without the `refine` job can get their rough issues refined by the [`board-sweep`](actions/board-sweep) action. Its optional refine step refines a limited number of rough issues of the owner in each sweep. The [action's README](actions/board-sweep/README.md#refining-rough-issues) tells how to set it up.
+
 ## Versioning
 
 Callers pin to a major version, such as `@v2`, rather than `@main`.

@@ -179,4 +179,122 @@ Reopened https://github.com/someone/app/issues/8 (card is in 'no status')
 Reopened 2 issues" \
   REOPEN_SETTLE_SECONDS=0
 
+### refine-rough.sh
+
+# A fake claude: logs the issue from the prompt, the flags and the tokens it can see, then refines the issue.
+# An issue with a fail-refine/<repo>-<number> file stays rough.
+cat >"$work/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+while (($#)); do
+  case $1 in
+    -p) prompt=$2; shift 2 ;;
+    --model) model=$2; shift 2 ;;
+    --max-turns) turns=$2; shift 2 ;;
+    --mcp-config) mcp=$(jq -r '.mcpServers.github.headers.Authorization' "$2"); shift 2 ;;
+    *) shift ;;
+  esac
+done
+issue=$(grep -o '#[0-9]* in [^ ]*\.' <<<"$prompt" | head -n 1)
+number=${issue%% *}
+number=${number#\#}
+repo=${issue##* }
+repo=${repo%.}
+echo "refine $repo#$number model=$model turns=$turns mcp=$mcp oauth=${CLAUDE_CODE_OAUTH_TOKEN:-none} gh=${GH_TOKEN:-none} mcp_token=${MCP_TOKEN:-none}" \
+  >>"$FAKE_GH_DIR/calls.log"
+if [[ ! -e $FAKE_GH_DIR/fail-refine/${repo#*/}-$number ]]; then
+  touch "$FAKE_GH_DIR/refined/${repo#*/}-$number"
+fi
+EOF
+chmod +x "$work/bin/claude"
+
+# REPO NUMBER CREATED [AUTHOR STATE STATUS BODY CARD_ARCHIVED REPO_ARCHIVED]: a card for an issue in REPO (owner/name)
+issue_card() {
+  jq -n --arg repo "$1" --argjson number "$2" --arg created "$3" --arg author "${4:-someone}" \
+    --arg state "${5:-OPEN}" --arg status "${6:-Todo}" --arg body "${7:-fix login}" \
+    --argjson card_archived "${8:-false}" --argjson repo_archived "${9:-false}" '
+    { isArchived: $card_archived, status: { name: $status },
+      content: { number: $number, url: "https://github.com/\($repo)/issues/\($number)", state: $state,
+        createdAt: $created, body: $body, author: { login: $author },
+        repository: { name: ($repo | split("/")[1]), nameWithOwner: $repo, isArchived: $repo_archived,
+          isFork: false, owner: { login: ($repo | split("/")[0]) } } } }'
+}
+
+refine_env=(CLAUDE_TOKEN=oauth-secret MCP_TOKEN=mcp-secret REFINE_MODEL=some-model REFINE_MAX_TURNS=5
+  REFINE_SINCE=2026-11-01 REFINE_LIMIT=2 SKIP_REPOS=private-notes MCP_CONFIG="$work/mcp.json")
+
+reset_data
+mkdir -p "$data/refined" "$data/fail-refine"
+items_page "$(issue_card someone/app 11 2026-11-03T00:00:00Z SomeOne),
+  $(issue_card someone/app 1 2026-11-02T00:00:00Z),
+  $(issue_card someone/lib 12 2026-11-04T00:00:00Z),
+  $(issue_card someone/app 2 2026-11-02T00:00:00Z stranger),
+  $(issue_card someone/app 3 2026-11-02T00:00:00Z someone CLOSED),
+  $(issue_card someone/app 4 2026-11-02T00:00:00Z someone OPEN Done),
+  $(issue_card someone/app 5 2026-11-02T00:00:00Z someone OPEN Todo 'fix login' true),
+  $(issue_card someone/old 6 2026-11-02T00:00:00Z someone OPEN Todo 'fix login' false true),
+  $(issue_card someone/app 7 2026-11-02T00:00:00Z someone OPEN Todo '## Summary
+<!-- issue-workflow: refined 2026-11-02T00:00:00Z -->'),
+  $(issue_card someone/app 8 2026-10-31T00:00:00Z),
+  $(issue_card friend/theirs 9 2026-11-02T00:00:00Z),
+  $(issue_card someone/private-notes 10 2026-11-02T00:00:00Z),
+  $(issue_card someone/app 13 2999-01-01T00:00:00Z),
+  { \"isArchived\": false, \"status\": null, \"content\": {} },
+  { \"isArchived\": false, \"status\": null, \"content\": null }" >"$data/rough.json"
+run_case "refines only the oldest rough issues of the owner, up to the limit, without the board token" \
+  "$action/refine-rough.sh" 0 \
+  "refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
+refine someone/app#11 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none" \
+  "Refined https://github.com/someone/app/issues/1
+Refined https://github.com/someone/app/issues/11
+Refined 2 of 3 rough issues. The limit of each sweep is 2." \
+  "${refine_env[@]}"
+
+rm -f "$data"/refined/*
+touch "$data/fail-refine/app-1"
+run_case "warns about an issue that stays rough, refines the next one and fails at the end" \
+  "$action/refine-rough.sh" 1 \
+  "refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
+refine someone/app#11 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none" \
+  "::warning::Claude did not refine https://github.com/someone/app/issues/1. The next sweep tries it again.
+Refined https://github.com/someone/app/issues/11
+::error::1 refines failed" \
+  "${refine_env[@]}"
+
+run_case "finds no rough issues after a later start date" \
+  "$action/refine-rough.sh" 0 \
+  "" \
+  "Found no rough issues created since 2026-12-01" \
+  "${refine_env[@]}" REFINE_SINCE=2026-12-01
+
+run_case "skips with a notice without the Claude token" \
+  "$action/refine-rough.sh" 0 \
+  "" \
+  "::notice::No claude-token or mcp-token was given" \
+  "${refine_env[@]}" CLAUDE_TOKEN=
+
+run_case "skips with a notice without the MCP token" \
+  "$action/refine-rough.sh" 0 \
+  "" \
+  "::notice::No claude-token or mcp-token was given" \
+  "${refine_env[@]}" MCP_TOKEN=
+
+run_case "fails with both tokens and a missing input" \
+  "$action/refine-rough.sh" 1 \
+  "" \
+  "::error::The refine-model input is required" \
+  "${refine_env[@]}" REFINE_MODEL=
+
+run_case "fails with a start date that is not a date" \
+  "$action/refine-rough.sh" 1 \
+  "" \
+  "::error::The refine-since input must be a date like 2026-12-31, not 'last week'" \
+  "${refine_env[@]}" REFINE_SINCE="last week"
+
+run_case "fails with a limit that is not a number" \
+  "$action/refine-rough.sh" 1 \
+  "" \
+  "::error::The refine-limit input must be a number of 1 or more, not '0'" \
+  "${refine_env[@]}" REFINE_LIMIT=0
+
 finish
