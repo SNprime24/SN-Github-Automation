@@ -147,7 +147,9 @@ To make a release of the Actions or the plugin, follow [`RELEASING.md`](RELEASIN
 .github/workflows/   Reusable workflows (on: workflow_call) and this repo's own workflows
 actions/<name>/      One composite action per folder: action.yml, its scripts and a short README
 plugins/<name>/      One Claude Code plugin per folder: .claude-plugin/plugin.json and its skills
-lib/                 Shell helpers shared by the actions: board.sh (board queries and updates), require-inputs.sh
+lib/                 Shell helpers shared by the actions: board.sh (board queries and updates), require-inputs.sh,
+                     render-prompt.sh (fills in a prompt from prompts/)
+prompts/             The prompts for Claude that the actions use, with {{NAME}} placeholders
 tests/<name>/        Tests for the action of the same name, as test-*.sh
 tests/lib/           The fake gh, the shared test setup, and the tests for lib/
 ```
@@ -156,6 +158,7 @@ New additions go where they fit:
 
 - **A step other workflows can use** → a new folder under `actions/`, named after what it does (for example `actions/add-to-board/`).
 - **A whole job other repos call** → a reusable workflow in `.github/workflows/`.
+- **A prompt for Claude** → a new file in `prompts/`. Fill it in with `lib/render-prompt.sh`.
 
 Each new action or workflow also gets a row in [What's here](#whats-here). Its tests go in `tests/<name>/test-*.sh`, which `lint.yml` runs without being edited.
 

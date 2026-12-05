@@ -78,7 +78,7 @@ None have defaults. A run with `claude-token` and a missing input fails with an 
 - Claude writes open questions in one comment on the issue.
 - Claude does not change the project board. The `add-to-board` action sets the board fields.
 
-To change what Claude does, change [`prompt.md`](prompt.md). To change the tools that Claude can use, change the `allow` and `deny` lists in [`settings.json`](settings.json).
+To change what Claude does, change [`prompts/refine-issue.md`](../../prompts/refine-issue.md). The refine of [`board-sweep`](../board-sweep) uses it too. To change the tools that Claude can use, change the `allow` and `deny` lists in [`settings.json`](settings.json).
 
 ## Requirements
 
@@ -92,9 +92,8 @@ To change what Claude does, change [`prompt.md`](prompt.md). To change the tools
 |---|---|
 | [`action.yml`](action.yml) | Inputs, outputs and the steps |
 | [`check-issue.sh`](check-issue.sh) | Decides if the action refines the issue, or skips it with a notice |
-| [`prompt.md`](prompt.md) | The prompt for Claude |
+| [`../../prompts/refine-issue.md`](../../prompts/refine-issue.md) | The prompt for Claude. `board-sweep` uses it too. |
 | [`settings.json`](settings.json) | Claude Code settings: the tools that Claude can and cannot use |
-| [`render-prompt.sh`](render-prompt.sh) | Prints the prompt with the issue number, repo and repo owner filled in. The refine step of [`board-sweep`](../board-sweep) uses it too. |
-| [`write-prompt.sh`](write-prompt.sh) | Writes the prompt from `render-prompt.sh` to the step outputs |
+| [`write-prompt.sh`](write-prompt.sh) | Fills in the prompt with [`lib/render-prompt.sh`](../../lib/render-prompt.sh) and writes it to the step outputs |
 | [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with the `GITHUB_TOKEN` and the toolsets. `MCP_TOOLSETS` changes the toolsets. |
 | [`../../tests/refine-issue/`](../../tests/refine-issue) | Tests for the scripts |

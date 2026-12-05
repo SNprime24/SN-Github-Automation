@@ -100,7 +100,7 @@ The refine step finds the rough issues on the board, and refines the oldest ones
 - Was created on or after `refine-since`, and more than 1 hour ago. The hour lets a running `refine-issue` workflow finish first.
 - Has no `issue-workflow: refined` marker. Issues from `create-issue` and issues that are refined already have it.
 
-One `claude-code-action` run refines all the issues, one at a time. It gets the same plugin, [prompt](../refine-issue/prompt.md) and [settings](../refine-issue/settings.json) as the `refine-issue` action, so Claude has the same limits:
+One `claude-code-action` run refines all the issues, one at a time. Its [prompt](../../prompts/refine-rough-issues.md) lists the issues, then gives the [prompt of `refine-issue`](../../prompts/refine-issue.md). It gets the same plugin and [settings](../refine-issue/settings.json) as the `refine-issue` action, so Claude has the same limits:
 
 - Claude gets only the GitHub MCP tools for issues and labels.
 - Claude cannot run `Bash`, edit files, use the web or ask questions. It writes open questions in one comment on each issue.
