@@ -14,9 +14,26 @@ The action skips the issue with a notice, and does not fail, in these cases:
 Add a `refine` job to the caller of [`add-to-board`](../add-to-board), next to its `add` job. Use a separate job, because the refine needs more time and more permissions than the `add` job:
 
 ```yaml
+name: New issue
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions: {}
+
 jobs:
   add:
-    # The add-to-board job, with no change.
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: SNprime24/SN-Github-Automation/actions/add-to-board@v2
+        with:
+          board-token: ${{ secrets.BOARD_TOKEN }}
+          owner: your-login
+          project-number: 1
+          defaults: Priority=Normal Size=M Status=Backlog
+          sprint-tz: UTC
 
   refine:
     runs-on: ubuntu-latest
@@ -31,14 +48,16 @@ jobs:
           mcp-token: ${{ secrets.REFINE_MCP_TOKEN }}
 ```
 
-A repo without the 2 secrets can have the same job. The job ends with a notice.
+A repo without the 2 secrets can have the same job. The job ends with a notice. The [main README](../../README.md#refining-new-issues-automatically) tells how to add the secrets and test the job.
 
 ## Inputs
 
+None have defaults.
+
 | Input | Required | What it is |
 |---|---|---|
-| `claude-token` | no | A Claude Code OAuth token, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. Make it with `claude setup-token`. The runs use the limits of your Claude plan. If it is empty, the action skips. |
-| `mcp-token` | no | A fine-grained personal access token for the GitHub MCP server, usually `${{ secrets.REFINE_MCP_TOKEN }}`. Give it access to the repo, with **Issues: Read and write**. If it is empty, the action skips. |
+| `claude-token` | no | A Claude Code OAuth token, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. Make it with `claude setup-token`. The runs use the limits of your Claude plan. If it is empty, the action skips with a notice. |
+| `mcp-token` | no | A fine-grained personal access token for the GitHub MCP server, usually `${{ secrets.REFINE_MCP_TOKEN }}`. Give it access to the repo, with **Issues: Read and write**. If it is empty, the action skips with a notice. |
 
 ## Outputs
 
@@ -54,7 +73,21 @@ A repo without the 2 secrets can have the same job. The job ends with a notice.
 - Claude writes open questions in one comment on the issue.
 - Claude does not change the project board. The `add-to-board` action sets the board fields.
 
+To change what Claude does, change [`prompt.md`](prompt.md).
+
 ## Requirements
 
 - **Runner:** Linux with `bash` and `jq`. GitHub's `ubuntu-latest` runners have both.
+- **Trigger:** an `issues` event. The action refines only on `opened`, and skips `reopened` with a notice.
 - **Job permissions:** `contents: read` and `issues: write`, for the `GITHUB_TOKEN` of `claude-code-action`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| [`action.yml`](action.yml) | Inputs, outputs and the steps |
+| [`check-issue.sh`](check-issue.sh) | Decides if the action refines the issue, or skips it with a notice |
+| [`prompt.md`](prompt.md) | The prompt for Claude |
+| [`write-prompt.sh`](write-prompt.sh) | Fills in the issue number and repo in the prompt |
+| [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with `mcp-token` |
+| [`../../tests/refine-issue/`](../../tests/refine-issue) | Tests for the scripts |
