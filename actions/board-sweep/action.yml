@@ -1,8 +1,7 @@
 name: Board sweep
 description: >-
   Scheduled safety net for a GitHub Projects board: adds missing issues, fills empty
-  fields and recent Sprints, checks sprints are left, reopens issues moved out of Done,
-  and can refine rough issues of the owner with Claude.
+  fields and recent Sprints, checks sprints are left, and reopens issues moved out of Done.
 
 inputs:
   board-token:
@@ -29,30 +28,6 @@ inputs:
   sprint-length-days:
     description: Expected sprint length in days. Upcoming sprints of another length get a warning.
     required: true
-  claude-token:
-    description: >-
-      Claude Code OAuth token for the refine step, usually `secrets.CLAUDE_CODE_OAUTH_TOKEN`.
-      If it or mcp-token is empty, the refine step skips with a notice.
-    required: false
-  mcp-token:
-    description: >-
-      Fine-grained personal access token for the GitHub MCP server of Claude, with read and write access
-      to the issues of the owner's repos. If it or claude-token is empty, the refine step skips with a notice.
-    required: false
-  refine-model:
-    description: Claude model that refines the issues, for example `claude-sonnet-5-5`. Required when both tokens are set.
-    required: false
-  refine-max-turns:
-    description: >-
-      Maximum number of turns for Claude for each issue. The run gets this number times the number of issues.
-      Required when both tokens are set.
-    required: false
-  refine-since:
-    description: Date as YYYY-MM-DD. Only issues created on or after this date are refined. Required when both tokens are set.
-    required: false
-  refine-limit:
-    description: Maximum number of issues to refine in each sweep. Required when both tokens are set.
-    required: false
 
 runs:
   using: composite
@@ -102,64 +77,3 @@ runs:
         OWNER: ${{ inputs.owner }}
         PROJECT_NUMBER: ${{ inputs.project-number }}
       run: bash "$GITHUB_ACTION_PATH/reopen-moved.sh"
-
-    # The refine steps run even when an earlier step failed.
-    # They skip with a notice when claude-token or mcp-token is empty.
-    - name: Find rough issues
-      id: rough
-      if: ${{ !cancelled() && steps.check.outcome == 'success' }}
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.board-token }}
-        OWNER: ${{ inputs.owner }}
-        PROJECT_NUMBER: ${{ inputs.project-number }}
-        SKIP_REPOS: ${{ inputs.skip-repos }}
-        # Only whether both tokens are set. The tokens themselves stay out of this step.
-        HAS_TOKENS: ${{ inputs.claude-token != '' && inputs.mcp-token != '' }}
-        REFINE_MODEL: ${{ inputs.refine-model }}
-        REFINE_MAX_TURNS: ${{ inputs.refine-max-turns }}
-        REFINE_SINCE: ${{ inputs.refine-since }}
-        REFINE_LIMIT: ${{ inputs.refine-limit }}
-      run: bash "$GITHUB_ACTION_PATH/find-rough.sh"
-
-    # The same step as in refine-issue. The repos toolset gives Claude get_file_contents.
-    - name: Write the prompt and the MCP config
-      id: prepare
-      if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
-      shell: bash
-      env:
-        ISSUES: ${{ steps.rough.outputs.issues }}
-        REPO_OWNER: ${{ inputs.owner }}
-        GITHUB_TOKEN: ${{ inputs.mcp-token }}
-        MCP_TOOLSETS: context,issues,labels,repos
-        MCP_CONFIG: ${{ runner.temp }}/sweep-mcp-config.json
-      run: |
-        bash "$GITHUB_ACTION_PATH/write-prompt.sh"
-        bash "$GITHUB_ACTION_PATH/../refine-issue/write-mcp-config.sh"
-
-    # One run refines all the issues. The "github" server from --mcp-config replaces the built-in server.
-    # No checkout: the files of the sweep repo are not about the issues. Claude reads the files of each
-    # issue's repo with get_file_contents.
-    - name: Refine rough issues
-      if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-      uses: anthropics/claude-code-action@v1
-      with:
-        claude_code_oauth_token: ${{ inputs.claude-token }}
-        github_token: ${{ github.token }}
-        plugin_marketplaces: https://github.com/SNprime24/SN-Github-Automation.git
-        plugins: issue-workflow@sn-github-automation
-        prompt: ${{ steps.prepare.outputs.prompt }}
-        settings: ${{ github.action_path }}/../refine-issue/settings.json
-        claude_args: |
-          --model ${{ inputs.refine-model }}
-          --max-turns ${{ steps.rough.outputs.max-turns }}
-          --mcp-config ${{ runner.temp }}/sweep-mcp-config.json
-
-    # Runs also when the refine failed, to name the issues that are still rough. It warns, and does not fail.
-    - name: Check the refined issues
-      if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.board-token }}
-        ISSUES: ${{ steps.rough.outputs.issues }}
-      run: bash "$GITHUB_ACTION_PATH/check-refined.sh"

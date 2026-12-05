@@ -82,15 +82,29 @@ jobs:
           claude-token: ''
           model: some-model
           max-turns: 1
-      - name: Check that add-to-board and refine-issue skipped and the others failed
+      - name: refine-rough-issues with no token
+        id: rough
+        uses: ./actions/refine-rough-issues
+        with:
+          board-token: ''
+          claude-token: ''
+          mcp-token: ''
+          owner: someone
+          project-number: 1
+          model: some-model
+          max-turns: 1
+          created-since: 2026-01-01
+          limit: 1
+      - name: Check that add-to-board and the two refine actions skipped and the others failed
         env:
           ITEM_ID: ${{ steps.board.outputs.item-id }}
           SWEEP: ${{ steps.sweep.outcome }}
           ROLLOVER: ${{ steps.rollover.outcome }}
           REFINE_RAN: ${{ steps.refine.outputs.ran }}
+          ROUGH_RAN: ${{ steps.rough.outputs.ran }}
         run: |
-          if [[ -n "$ITEM_ID" || "$SWEEP" != failure || "$ROLLOVER" != failure || "$REFINE_RAN" != false ]]; then
-            echo "::error::Expected two skips and two failures, got item '$ITEM_ID', board-sweep $SWEEP, sprint-rollover $ROLLOVER, refine-issue ran '$REFINE_RAN'"
+          if [[ -n "$ITEM_ID" || "$SWEEP" != failure || "$ROLLOVER" != failure || "$REFINE_RAN" != false || "$ROUGH_RAN" != false ]]; then
+            echo "::error::Expected three skips and two failures, got item '$ITEM_ID', board-sweep $SWEEP, sprint-rollover $ROLLOVER, refine-issue ran '$REFINE_RAN', refine-rough-issues ran '$ROUGH_RAN'"
             exit 1
           fi
-          echo "add-to-board and refine-issue skipped; board-sweep and sprint-rollover failed as expected"
+          echo "add-to-board and the two refine actions skipped; board-sweep and sprint-rollover failed as expected"

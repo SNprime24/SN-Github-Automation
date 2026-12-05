@@ -73,12 +73,12 @@ None have defaults. A run with `claude-token` and a missing input fails with an 
 
 - Claude gets the GitHub MCP server with the `GITHUB_TOKEN` of the job, and only its issue and label tools. Thus its edits and comments show `github-actions[bot]` as the author.
 - The token has only the permissions of the job, and it expires when the job ends.
-- Claude can read the files of the repo. Its MCP server has no `repos` toolset, so the `get_file_contents` tool in `settings.json` is not available here. The refine of `board-sweep` uses that tool.
+- Claude can read the files of the repo. Its MCP server has no `repos` toolset, so the `get_file_contents` tool in `settings.json` is not available here. The [`refine-rough-issues`](../refine-rough-issues) action uses that tool.
 - Claude cannot run `Bash`, edit files, use the web or ask questions.
 - Claude writes open questions in one comment on the issue.
 - Claude does not change the project board. The `add-to-board` action sets the board fields.
 
-To change what Claude does, change [`prompts/refine-issue.md`](../../prompts/refine-issue.md). The refine of [`board-sweep`](../board-sweep) uses it too. To change the tools that Claude can use, change the `allow` and `deny` lists in [`settings.json`](settings.json).
+To change what Claude does, change [`prompts/refine-issue.md`](../../prompts/refine-issue.md). The [`refine-rough-issues`](../refine-rough-issues) action uses it too. To change the tools that Claude can use, change the `allow` and `deny` lists in [`settings.json`](settings.json).
 
 ## Requirements
 
@@ -92,7 +92,7 @@ To change what Claude does, change [`prompts/refine-issue.md`](../../prompts/ref
 |---|---|
 | [`action.yml`](action.yml) | Inputs, outputs and the steps |
 | [`check-issue.sh`](check-issue.sh) | Decides if the action refines the issue, or skips it with a notice |
-| [`../../prompts/refine-issue.md`](../../prompts/refine-issue.md) | The prompt for Claude. `board-sweep` uses it too. |
+| [`../../prompts/refine-issue.md`](../../prompts/refine-issue.md) | The prompt for Claude. `refine-rough-issues` uses it too. |
 | [`settings.json`](settings.json) | Claude Code settings: the tools that Claude can and cannot use |
 | [`write-prompt.sh`](write-prompt.sh) | Fills in the prompt with [`lib/render-prompt.sh`](../../lib/render-prompt.sh) and writes it to the step outputs |
 | [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with the `GITHUB_TOKEN` and the toolsets. `MCP_TOOLSETS` changes the toolsets. |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Finds the oldest rough issues of the owner, up to refine-limit, for the refine step of the sweep.
+# Finds the oldest rough issues of the owner on the board, up to the limit input.
 # Writes to GITHUB_OUTPUT: ready, issues (one "repo number url" line each) and max-turns.
 # shellcheck disable=SC2016 # the $names inside the query are GraphQL variables
 
@@ -25,17 +25,18 @@ output() {
 if [[ $HAS_TOKENS != true ]]; then
   skip "::notice::No claude-token or mcp-token was given, so no rough issues were refined."
 fi
-bash "$here/../../lib/require-inputs.sh" REFINE_MODEL REFINE_MAX_TURNS REFINE_SINCE REFINE_LIMIT
-if ! [[ $REFINE_LIMIT =~ ^[1-9][0-9]*$ ]]; then
-  echo "::error::The refine-limit input must be a number of 1 or more, not '$REFINE_LIMIT'"
+bash "$here/../../lib/require-inputs.sh" BOARD_TOKEN OWNER PROJECT_NUMBER MODEL MAX_TURNS CREATED_SINCE LIMIT
+export GH_TOKEN=$BOARD_TOKEN
+if ! [[ $LIMIT =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::The limit input must be a number of 1 or more, not '$LIMIT'"
   exit 1
 fi
-if ! [[ $REFINE_MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
-  echo "::error::The refine-max-turns input must be a number of 1 or more, not '$REFINE_MAX_TURNS'"
+if ! [[ $MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::The max-turns input must be a number of 1 or more, not '$MAX_TURNS'"
   exit 1
 fi
-if ! [[ $REFINE_SINCE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! since=$(date -u -d "$REFINE_SINCE" +%FT%TZ 2>/dev/null); then
-  echo "::error::The refine-since input must be a date like 2026-12-31, not '$REFINE_SINCE'"
+if ! [[ $CREATED_SINCE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! since=$(date -u -d "$CREATED_SINCE" +%FT%TZ 2>/dev/null); then
+  echo "::error::The created-since input must be a date like 2026-12-31, not '$CREATED_SINCE'"
   exit 1
 fi
 settled=$(date -u -d "$settle_minutes minutes ago" +%FT%TZ)
@@ -85,17 +86,17 @@ while IFS=$'\t' read -r _created repo name number url; do
   [[ -z $repo ]] && continue
   [[ " $SKIP_REPOS " == *" $name "* ]] && continue
   found=$((found + 1))
-  ((found > REFINE_LIMIT)) && continue
+  ((found > LIMIT)) && continue
   issues+="$repo $number $url"$'\n'
 done <<<"$rough"
 
 if ((found == 0)); then
-  skip "Found no rough issues created since $REFINE_SINCE"
+  skip "Found no rough issues created since $CREATED_SINCE"
 fi
-count=$((found < REFINE_LIMIT ? found : REFINE_LIMIT))
-echo "Found $found rough issues. This sweep refines $count of them:"
+count=$((found < LIMIT ? found : LIMIT))
+echo "Found $found rough issues. This run refines $count of them:"
 printf '%s' "$issues"
 
 echo "ready=true" >>"$GITHUB_OUTPUT"
-echo "max-turns=$((REFINE_MAX_TURNS * count))" >>"$GITHUB_OUTPUT"
+echo "max-turns=$((MAX_TURNS * count))" >>"$GITHUB_OUTPUT"
 output issues "${issues%$'\n'}"
