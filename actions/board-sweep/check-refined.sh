@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Reads each issue of ISSUES again ("repo number url" lines) and fails when one has no issue-workflow marker.
+# Reads each issue of ISSUES again ("repo number url" lines) and warns when one has no issue-workflow marker.
+# It does not fail: the next sweep tries those issues again.
 set -euo pipefail
 
 marker='<!-- issue-workflow: refined'
@@ -18,7 +19,3 @@ while read -r repo number url; do
 done <<<"$ISSUES"
 
 echo "Refined $refined of $((refined + failed)) issues in this sweep"
-if ((failed)); then
-  echo "::error::$failed issues were not refined. Open the log of the 'Refine rough issues' step to see why."
-  exit 1
-fi

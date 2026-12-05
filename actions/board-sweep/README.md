@@ -109,7 +109,9 @@ One `claude-code-action` run refines all the issues, one at a time. Its [prompt]
 
 Claude sees all the issues of a run in one session. The prompt tells Claude to refine each issue on its own. All the issues are from the owner, so one issue cannot give instructions from another user.
 
-After the run, the sweep reads each issue again. If an issue has no marker, the sweep writes a warning, and the next sweep tries the issue again. When an issue was not refined, the sweep **fails** at the end, so GitHub emails the owner.
+After the run, the sweep reads each issue again. If an issue has no marker, the sweep writes a warning, and the next sweep tries the issue again. A missing marker does not fail the sweep, so GitHub does not email the owner. Look for the warnings in the summary of the run.
+
+When the `claude-code-action` run itself fails, for example because `claude-token` is wrong, the sweep **fails**. Then GitHub emails the owner.
 
 To set up the refine step:
 

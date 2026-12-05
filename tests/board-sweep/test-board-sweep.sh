@@ -332,13 +332,12 @@ Refined 2 of 2 issues in this sweep" \
   ISSUES="$two_issues"
 
 rm "$data/refined/app-1"
-run_case "warns about an issue with no marker and fails" \
-  "$action/check-refined.sh" 1 \
+run_case "warns about an issue with no marker, and does not fail" \
+  "$action/check-refined.sh" 0 \
   "" \
   "::warning::Claude did not refine https://github.com/someone/app/issues/1. The next sweep tries it again.
 Refined https://github.com/someone/app/issues/11
-Refined 1 of 2 issues in this sweep
-::error::1 issues were not refined" \
+Refined 1 of 2 issues in this sweep" \
   ISSUES="$two_issues"
 
 finish

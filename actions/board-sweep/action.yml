@@ -155,7 +155,7 @@ runs:
           --max-turns ${{ steps.rough.outputs.max-turns }}
           --mcp-config ${{ runner.temp }}/sweep-mcp-config.json
 
-    # Runs also when the refine failed, to name the issues that are still rough.
+    # Runs also when the refine failed, to name the issues that are still rough. It warns, and does not fail.
     - name: Check the refined issues
       if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
       shell: bash
