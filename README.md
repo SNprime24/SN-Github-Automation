@@ -9,7 +9,8 @@ Shared GitHub Actions workflows and actions that other repositories import, so t
 | [`actions/add-to-board`](actions/add-to-board) | Composite action | Adds the issue that triggered the workflow to a project board, then fills empty **Priority**, **Size** and **Status** fields with defaults and an empty **Sprint** with the next sprint. |
 | [`actions/board-sweep`](actions/board-sweep) | Composite action, scheduled | Safety net: adds open issues that aren't on the board yet, fills empty fields, warns when sprints run out, and reopens closed issues whose card was moved out of Done. |
 | [`actions/sprint-rollover`](actions/sprint-rollover) | Composite action, scheduled | At the start of a sprint, moves unfinished Todo and Backlog cards to Backlog in the next sprint. Has a dry run. |
-| [`add-to-board.yml`](.github/workflows/add-to-board.yml) | This repo's caller | Calls `add-to-board@v2`, so issues in this repo reach the board like issues in any other repo. |
+| [`actions/refine-issue`](actions/refine-issue) | Composite action | Refines a new issue from the repo owner with the `refine-issue` skill and `claude-code-action`. Skips with a notice without its tokens. See [Refining new issues automatically](#refining-new-issues-automatically). |
+| [`add-to-board.yml`](.github/workflows/add-to-board.yml) | This repo's caller | Calls `add-to-board@v2` and `refine-issue@v2`, so issues in this repo reach the board and get refined like issues in any other repo. |
 | [`plugins/issue-workflow`](plugins/issue-workflow) | Claude Code plugin | Skills that take Claude through an issue: `start-work` (branch + In Progress on the board), `finish-work` (pull request + Review on the board), `create-issue` (makes a clear issue from a short request) and `refine-issue` (turns a rough issue into a clear task). See [Using the Claude Code plugin](#using-the-claude-code-plugin). |
 | [`lint.yml`](.github/workflows/lint.yml) | This repo's CI | Lints the workflows and shell scripts here and tests the actions, on every pull request and push to `main`. |
 
@@ -109,6 +110,24 @@ The skills use the GitHub and GitHub Projects MCP servers, and fall back to the 
 
 **Writing style.** The skills write in the style of ASD-STE100 Simplified Technical English. See [`writing-style.md`](plugins/issue-workflow/references/writing-style.md) for the rules and examples. The plugin loads these rules at the start of each session and after a compaction, with a `SessionStart` hook. Thus the rules also apply to text outside the skills, for example code comments and chat replies. You do not have to copy them into your `~/.claude/CLAUDE.md`.
 
+## Refining new issues automatically
+
+The [`refine-issue`](actions/refine-issue) action refines a rough issue when you open it. It runs [`claude-code-action`](https://github.com/anthropics/claude-code-action) with the `refine-issue` skill of this plugin. All its code is in this repo, so a change here reaches every caller on `@v2` after the next release.
+
+1. Add a `refine` job to the caller of `add-to-board`, next to the `add` job. The [action's README](actions/refine-issue/README.md#usage) has the job to copy. Use a separate job, because the refine needs more time and more permissions than the `add` job.
+2. Add the 2 repository secrets (**Settings → Secrets and variables → Actions**):
+
+   | Secret | Value |
+   |---|---|
+   | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude token. Make it with `claude setup-token`. The runs use the limits of your Claude plan. |
+   | `REFINE_MCP_TOKEN` | A fine-grained personal access token for the GitHub MCP server. Give it access to the repo, with **Issues: Read and write**. |
+
+3. Open a rough issue. After a few minutes, it has a clear title, body, issue type and labels.
+
+If one of the secrets is not set, the job ends with a notice and does not fail. Thus you can add the job to a repo without the secrets.
+
+The action skips issues from a different user than the repo owner, so no other user can give Claude instructions in an issue body. It also skips issues that have the `issue-workflow: refined` marker, for example issues from `create-issue`. Claude gets only the GitHub MCP tools for issues and labels, and can read the files of the repo. It cannot run `Bash`, edit files or ask questions. It writes open questions in one comment on the issue.
+
 ## Versioning
 
 Callers pin to a major version, such as `@v2`, rather than `@main`.
@@ -151,8 +170,8 @@ Every pull request runs [`lint.yml`](.github/workflows/lint.yml):
 - **actionlint** on the workflows, which also runs shellcheck on their `run:` blocks
 - **shellcheck** on the scripts in `lib/`, `actions/` and `tests/`
 - **Every `tests/*/test-*.sh`**, which run the scripts against a fake `gh` and check exactly which changes they make
-- **The no-token checks:** add-to-board must skip without a token, and board-sweep and sprint-rollover must fail
-- **The plugin manifests** must be valid JSON. For a fuller check, run `claude plugin validate .` and `claude plugin validate plugins/issue-workflow` locally
+- **The no-token checks:** add-to-board and refine-issue must skip without a token, and board-sweep and sprint-rollover must fail
+- **The plugin manifests and `actions/*/settings.json`** must be valid JSON. For a fuller check, run `claude plugin validate .` and `claude plugin validate plugins/issue-workflow` locally
 
 The script tests can also be run locally with bash and jq:
 

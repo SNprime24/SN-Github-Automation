@@ -21,8 +21,8 @@ jobs:
           ./actionlint -color
       - name: shellcheck
         run: shellcheck -x lib/*.sh actions/*/*.sh tests/*/*.sh
-      - name: Plugin manifests are valid JSON
-        run: jq empty .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json
+      - name: Plugin manifests and action settings are valid JSON
+        run: jq empty .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json actions/*/settings.json
 
   test-scripts:
     runs-on: ubuntu-latest
@@ -75,14 +75,23 @@ jobs:
           owner: someone
           project-number: 1
           sprint-tz: UTC
-      - name: Check that add-to-board skipped and the others failed
+      - name: refine-issue with no token
+        id: refine
+        uses: ./actions/refine-issue
+        with:
+          claude-token: ''
+          mcp-token: ''
+          model: some-model
+          max-turns: 1
+      - name: Check that add-to-board and refine-issue skipped and the others failed
         env:
           ITEM_ID: ${{ steps.board.outputs.item-id }}
           SWEEP: ${{ steps.sweep.outcome }}
           ROLLOVER: ${{ steps.rollover.outcome }}
+          REFINE_RAN: ${{ steps.refine.outputs.ran }}
         run: |
-          if [[ -n "$ITEM_ID" || "$SWEEP" != failure || "$ROLLOVER" != failure ]]; then
-            echo "::error::Expected a skip and two failures, got item '$ITEM_ID', board-sweep $SWEEP, sprint-rollover $ROLLOVER"
+          if [[ -n "$ITEM_ID" || "$SWEEP" != failure || "$ROLLOVER" != failure || "$REFINE_RAN" != false ]]; then
+            echo "::error::Expected two skips and two failures, got item '$ITEM_ID', board-sweep $SWEEP, sprint-rollover $ROLLOVER, refine-issue ran '$REFINE_RAN'"
             exit 1
           fi
-          echo "add-to-board skipped; board-sweep and sprint-rollover failed as expected"
+          echo "add-to-board and refine-issue skipped; board-sweep and sprint-rollover failed as expected"

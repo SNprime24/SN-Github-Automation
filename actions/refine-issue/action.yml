@@ -1,0 +1,86 @@
+name: Refine issue
+description: >-
+  Refine a new issue from the repo owner with the refine-issue skill of the issue-workflow plugin,
+  run by claude-code-action. Skip with a notice for other issues and when a token is empty.
+
+inputs:
+  claude-token:
+    description: >-
+      Claude Code OAuth token, usually `secrets.CLAUDE_CODE_OAUTH_TOKEN`. If it's empty, the action
+      skips with a notice instead of failing.
+    required: false
+  mcp-token:
+    description: >-
+      Fine-grained personal access token for the GitHub MCP server, with Issues read and write, usually
+      `secrets.REFINE_MCP_TOKEN`. If it's empty, the action skips with a notice instead of failing.
+    required: false
+  model:
+    description: Claude model that refines the issue, for example `claude-sonnet-5-5`.
+    required: true
+  max-turns:
+    description: Maximum number of turns for Claude. The run stops after this number, also when the refine is not done.
+    required: true
+
+outputs:
+  ran:
+    description: "`true` when Claude ran on the issue. `false` when the action skipped."
+    value: ${{ steps.check.outputs.ready }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the issue and the tokens
+      id: check
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_ACTION: ${{ github.event.action }}
+        ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+        REPO_OWNER: ${{ github.repository_owner }}
+        ISSUE_BODY: ${{ github.event.issue.body }}
+        CLAUDE_TOKEN: ${{ inputs.claude-token }}
+        MCP_TOKEN: ${{ inputs.mcp-token }}
+      run: bash "$GITHUB_ACTION_PATH/check-issue.sh"
+
+    - name: Check inputs
+      if: steps.check.outputs.ready == 'true'
+      shell: bash
+      env:
+        MODEL: ${{ inputs.model }}
+        MAX_TURNS: ${{ inputs.max-turns }}
+      run: bash "$GITHUB_ACTION_PATH/../../lib/require-inputs.sh" MODEL MAX_TURNS
+
+    - name: Check out the repo
+      if: steps.check.outputs.ready == 'true'
+      uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+
+    - name: Write the prompt and the MCP config
+      id: prepare
+      if: steps.check.outputs.ready == 'true'
+      shell: bash
+      env:
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        REPOSITORY: ${{ github.repository }}
+        MCP_TOKEN: ${{ inputs.mcp-token }}
+        MCP_CONFIG: ${{ runner.temp }}/refine-mcp-config.json
+      run: |
+        bash "$GITHUB_ACTION_PATH/write-prompt.sh"
+        bash "$GITHUB_ACTION_PATH/write-mcp-config.sh"
+
+    # The "github" server from --mcp-config replaces the built-in server of claude-code-action.
+    - name: Refine the issue
+      if: steps.check.outputs.ready == 'true'
+      uses: anthropics/claude-code-action@v1
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-token }}
+        github_token: ${{ github.token }}
+        plugin_marketplaces: https://github.com/SNprime24/SN-Github-Automation.git
+        plugins: issue-workflow@sn-github-automation
+        prompt: ${{ steps.prepare.outputs.prompt }}
+        settings: ${{ github.action_path }}/settings.json
+        claude_args: |
+          --model ${{ inputs.model }}
+          --max-turns ${{ inputs.max-turns }}
+          --mcp-config ${{ runner.temp }}/refine-mcp-config.json
