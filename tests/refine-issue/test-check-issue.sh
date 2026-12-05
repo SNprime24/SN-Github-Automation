@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that actions/refine-issue/check-issue.sh lets only a new issue from the owner, with no marker and both tokens, through.
+# Checks that actions/refine-issue/check-issue.sh lets only a new issue from the owner, with no marker and a claude-token, through.
 set -euo pipefail
 
 script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../actions/refine-issue/check-issue.sh"
@@ -13,7 +13,7 @@ check() {
   shift 3
   : >"$work/output"
   output=$(env EVENT_NAME=issues EVENT_ACTION=opened ISSUE_AUTHOR=someone REPO_OWNER=someone \
-    ISSUE_BODY="Fix the login" CLAUDE_TOKEN=fake MCP_TOKEN=fake GITHUB_OUTPUT="$work/output" \
+    ISSUE_BODY="Fix the login" CLAUDE_TOKEN=fake GITHUB_OUTPUT="$work/output" \
     "$@" bash "$script" 2>&1)
   ready=$(cat "$work/output")
   if [[ $ready == "ready=$expected_ready" && $output == *"$expected_notice"* ]]; then
@@ -32,8 +32,7 @@ check "issue with the marker" false "marker already" \
   ISSUE_BODY="## Done when
 <!-- issue-workflow: refined 2026-12-05T06:12:59Z -->"
 check "empty body" true "" ISSUE_BODY=
-check "no claude token" false "No claude-token or mcp-token" CLAUDE_TOKEN=
-check "no mcp token" false "No claude-token or mcp-token" MCP_TOKEN=
+check "no claude token" false "No claude-token" CLAUDE_TOKEN=
 
 if ((failures)); then
   echo "$failures case(s) failed"

@@ -1,18 +1,13 @@
 name: Refine issue
 description: >-
   Refine a new issue from the repo owner with the refine-issue skill of the issue-workflow plugin,
-  run by claude-code-action. Skip with a notice for other issues and when a token is empty.
+  run by claude-code-action. Skip with a notice for other issues and when claude-token is empty.
 
 inputs:
   claude-token:
     description: >-
       Claude Code OAuth token, usually `secrets.CLAUDE_CODE_OAUTH_TOKEN`. If it's empty, the action
       skips with a notice instead of failing.
-    required: false
-  mcp-token:
-    description: >-
-      Fine-grained personal access token for the GitHub MCP server, with Issues read and write, usually
-      `secrets.REFINE_MCP_TOKEN`. If it's empty, the action skips with a notice instead of failing.
     required: false
   model:
     description: Claude model that refines the issue, for example `claude-sonnet-5-5`.
@@ -39,7 +34,6 @@ runs:
         REPO_OWNER: ${{ github.repository_owner }}
         ISSUE_BODY: ${{ github.event.issue.body }}
         CLAUDE_TOKEN: ${{ inputs.claude-token }}
-        MCP_TOKEN: ${{ inputs.mcp-token }}
       run: bash "$GITHUB_ACTION_PATH/check-issue.sh"
 
     - name: Check inputs
@@ -63,7 +57,9 @@ runs:
       env:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         REPOSITORY: ${{ github.repository }}
-        MCP_TOKEN: ${{ inputs.mcp-token }}
+        REPO_OWNER: ${{ github.repository_owner }}
+        # Claude writes as github-actions[bot], with the job's permissions only.
+        GITHUB_TOKEN: ${{ github.token }}
         MCP_CONFIG: ${{ runner.temp }}/refine-mcp-config.json
       run: |
         bash "$GITHUB_ACTION_PATH/write-prompt.sh"
