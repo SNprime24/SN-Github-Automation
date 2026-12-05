@@ -23,8 +23,9 @@ inputs:
     required: false
   mcp-token:
     description: >-
-      Fine-grained personal access token for the GitHub MCP server of Claude, with Issues read and write and
-      Contents read-only on the owner's repos. If it or claude-token is empty, the action skips with a notice.
+      Token for the GitHub MCP server of Claude, with Issues read and write and Contents read-only on the
+      owner's repos. Use a GitHub App token, so that Claude writes as a bot, or a fine-grained personal
+      access token. If it or claude-token is empty, the action skips with a notice.
     required: false
   model:
     description: Claude model that refines the issues, for example `claude-sonnet-5-5`.

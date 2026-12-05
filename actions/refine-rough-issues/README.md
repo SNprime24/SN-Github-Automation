@@ -50,11 +50,20 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A token of the GitHub App for the GitHub MCP server of Claude. It ends after 1 hour.
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.REFINE_APP_ID }}
+          private-key: ${{ secrets.REFINE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+          permission-contents: read
       - uses: SNprime24/SN-Github-Automation/actions/refine-rough-issues@v2
         with:
           board-token: ${{ secrets.BOARD_TOKEN }}
           claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          mcp-token: ${{ secrets.REFINE_MCP_TOKEN }}
+          mcp-token: ${{ steps.app-token.outputs.token }}
           owner: your-login
           project-number: 1
           skip-repos: some-repo another-repo
@@ -79,7 +88,7 @@ None have defaults. When both tokens are set, a missing input fails the run with
 |---|---|---|
 | `board-token` | yes | Classic personal access token with the `repo` and `project` scopes, usually `${{ secrets.BOARD_TOKEN }}`. The action uses it to find the issues on the board and to read them again after the refine. Claude does not get it. |
 | `claude-token` | no | A Claude Code OAuth token, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. Make it with `claude setup-token`. The runs use the limits of your Claude plan. If it is empty, the action skips with a notice. |
-| `mcp-token` | no | A fine-grained personal access token for the GitHub MCP server of Claude, usually `${{ secrets.REFINE_MCP_TOKEN }}`. See [Set up the tokens](#set-up-the-tokens). If it is empty, the action skips with a notice. |
+| `mcp-token` | no | The token for the GitHub MCP server of Claude. Use a GitHub App token, usually `${{ steps.app-token.outputs.token }}`, or a fine-grained personal access token. See [Set up the tokens](#set-up-the-tokens). If it is empty, the action skips with a notice. |
 | `owner` | yes | Login of the **user** that owns the board and the repos of the issues. |
 | `project-number` | yes | The board's number, from its URL: `https://github.com/users/<owner>/projects/<number>`. |
 | `skip-repos` | no | The owner's repos whose issues are not refined, separated by spaces. Empty for none. |
@@ -124,15 +133,47 @@ Claude sees all the issues of a run in one session. The prompt tells Claude to r
 
 ## Set up the tokens
 
-1. Make a fine-grained personal access token (**Settings → Developer settings → Personal access tokens → Fine-grained tokens**):
-   - **Resource owner:** the owner of the board.
-   - **Repository access:** all repositories, or only the repos to refine.
+The action needs three tokens: `board-token`, a Claude token, and a token for the GitHub MCP server of Claude (`mcp-token`). For `mcp-token`, use a **GitHub App**:
+
+- Claude's edits and comments then show `<app-name>[bot]` as the author, not your account. The `refine-issue` skill reads new comments from the owner as change requests. With a bot author, a later refine does not read Claude's own questions as your requests.
+- The token ends after 1 hour, so a token in a log is soon useless.
+
+### 1. Make the GitHub App
+
+1. Open **Settings → Developer settings → GitHub Apps → New GitHub App** of the owner of the board.
+2. Set these fields:
+   - **GitHub App name:** a name that is free on GitHub, for example `<your-login>-issue-refiner`. Comments show this name with `[bot]`.
+   - **Homepage URL:** any URL, for example the URL of the repo that runs the workflow.
+   - **Webhook:** clear **Active**. The App needs no events.
    - **Repository permissions:** **Issues: Read and write** and **Contents: Read-only**. GitHub adds **Metadata: Read-only**. Contents lets Claude read the README and `CONTRIBUTING.md` of each repo.
-2. Add the token as the secret `REFINE_MCP_TOKEN` in the repo that runs the workflow (**Settings → Secrets and variables → Actions**).
-3. Add the secret `CLAUDE_CODE_OAUTH_TOKEN` to the same repo. Make the token with `claude setup-token`.
+   - **Where can this GitHub App be installed?:** **Only on this account**.
+3. Click **Create GitHub App**. Write down the **App ID** at the top of the page.
+4. Under **Private keys**, click **Generate a private key**. Your browser downloads a `.pem` file.
+5. Click **Install App** in the left menu, then **Install** next to your account. Select **All repositories**, or only the repos to refine.
+
+### 2. Add the secrets and the variable
+
+In the repo that runs the workflow, open **Settings → Secrets and variables → Actions**:
+
+1. On the **Variables** tab, add `REFINE_APP_ID` with the App ID. The App ID is not a secret.
+2. On the **Secrets** tab, add `REFINE_APP_PRIVATE_KEY` with all the text of the `.pem` file, from `-----BEGIN` to `-----END … KEY-----`. Then delete the `.pem` file from your computer.
+3. On the **Secrets** tab, add `CLAUDE_CODE_OAUTH_TOKEN`. Make the token with `claude setup-token`. The runs use the limits of your Claude plan.
 4. The repo also needs the `BOARD_TOKEN` secret, as for `board-sweep`.
 
-Claude's edits and comments show the owner of `mcp-token` as the author.
+### 3. Change the caller
+
+Add the `app-token` step before the action, and give its token to `mcp-token`, as in [Usage](#usage).
+
+### Without a GitHub App
+
+You can use a fine-grained personal access token as `mcp-token` in place of the App token. It is quicker to set up, but Claude then writes as your account.
+
+1. Open **Settings → Developer settings → Personal access tokens → Fine-grained tokens**, and make a token:
+   - **Resource owner:** the owner of the board.
+   - **Repository access:** all repositories, or only the repos to refine.
+   - **Repository permissions:** **Issues: Read and write** and **Contents: Read-only**.
+2. Add it as the secret `REFINE_MCP_TOKEN` in the repo that runs the workflow.
+3. In the caller, remove the `app-token` step, and set `mcp-token: ${{ secrets.REFINE_MCP_TOKEN }}`.
 
 ## Requirements
 
