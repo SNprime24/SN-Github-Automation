@@ -22,7 +22,7 @@ output() {
   printf '%s<<%s\n%s\n%s\n' "$1" "$delimiter" "$2" "$delimiter" >>"$GITHUB_OUTPUT"
 }
 
-if [[ -z $CLAUDE_TOKEN || -z $MCP_TOKEN ]]; then
+if [[ $HAS_TOKENS != true ]]; then
   skip "::notice::No claude-token or mcp-token was given, so no rough issues were refined."
 fi
 bash "$here/../../lib/require-inputs.sh" REFINE_MODEL REFINE_MAX_TURNS REFINE_SINCE REFINE_LIMIT

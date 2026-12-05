@@ -217,7 +217,7 @@ output_has() {
   fi
 }
 
-find_env=(CLAUDE_TOKEN=oauth-secret MCP_TOKEN=mcp-secret REFINE_MODEL=some-model REFINE_MAX_TURNS=5
+find_env=(HAS_TOKENS=true REFINE_MODEL=some-model REFINE_MAX_TURNS=5
   REFINE_SINCE=2026-11-01 REFINE_LIMIT=2 SKIP_REPOS=private-notes GITHUB_OUTPUT="$work/output")
 
 reset_data
@@ -279,20 +279,13 @@ run_case "finds no rough issues after a later start date" \
 output_has "skips the refine when no issue is rough" "ready=false" "!prompt"
 
 : >"$work/output"
-run_case "skips with a notice without the Claude token" \
+# HAS_TOKENS is false when claude-token or mcp-token is empty.
+run_case "skips with a notice without both tokens" \
   "$action/find-rough.sh" 0 \
   "" \
   "::notice::No claude-token or mcp-token was given" \
-  "${find_env[@]}" CLAUDE_TOKEN=
-output_has "skips the refine without the Claude token" "ready=false"
-
-: >"$work/output"
-run_case "skips with a notice without the MCP token" \
-  "$action/find-rough.sh" 0 \
-  "" \
-  "::notice::No claude-token or mcp-token was given" \
-  "${find_env[@]}" MCP_TOKEN=
-output_has "skips the refine without the MCP token" "ready=false"
+  "${find_env[@]}" HAS_TOKENS=false
+output_has "skips the refine without both tokens" "ready=false"
 
 run_case "fails with both tokens and a missing input" \
   "$action/find-rough.sh" 1 \

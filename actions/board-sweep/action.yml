@@ -114,8 +114,8 @@ runs:
         OWNER: ${{ inputs.owner }}
         PROJECT_NUMBER: ${{ inputs.project-number }}
         SKIP_REPOS: ${{ inputs.skip-repos }}
-        CLAUDE_TOKEN: ${{ inputs.claude-token }}
-        MCP_TOKEN: ${{ inputs.mcp-token }}
+        # Only whether both tokens are set. The tokens themselves stay out of this step.
+        HAS_TOKENS: ${{ inputs.claude-token != '' && inputs.mcp-token != '' }}
         REFINE_MODEL: ${{ inputs.refine-model }}
         REFINE_MAX_TURNS: ${{ inputs.refine-max-turns }}
         REFINE_SINCE: ${{ inputs.refine-since }}
