@@ -10,6 +10,7 @@ Shared GitHub Actions workflows and actions that other repositories import, so t
 | [`actions/board-sweep`](actions/board-sweep) | Composite action, scheduled | Safety net: adds open issues that aren't on the board yet, fills empty fields, warns when sprints run out, and reopens closed issues whose card was moved out of Done. |
 | [`actions/sprint-rollover`](actions/sprint-rollover) | Composite action, scheduled | At the start of a sprint, moves unfinished Todo and Backlog cards to Backlog in the next sprint. Has a dry run. |
 | [`actions/refine-issue`](actions/refine-issue) | Composite action | Refines a new issue from the repo owner with the `refine-issue` skill and `claude-code-action`. Skips with a notice without its tokens. See [Refining new issues automatically](#refining-new-issues-automatically). |
+| [`actions/refine-rough-issues`](actions/refine-rough-issues) | Composite action, scheduled | Refines the oldest rough issues of the owner on the board, in all the owner's repos, with one `claude-code-action` run. A limit keeps each run small. Skips with a notice without its tokens. |
 | [`add-to-board.yml`](.github/workflows/add-to-board.yml) | This repo's caller | Calls `add-to-board@v2` and `refine-issue@v2`, so issues in this repo reach the board and get refined like issues in any other repo. |
 | [`plugins/issue-workflow`](plugins/issue-workflow) | Claude Code plugin | Skills that take Claude through an issue: `start-work` (branch + In Progress on the board), `finish-work` (pull request + Review on the board), `create-issue` (makes a clear issue from a short request) and `refine-issue` (turns a rough issue into a clear task). See [Using the Claude Code plugin](#using-the-claude-code-plugin). |
 | [`lint.yml`](.github/workflows/lint.yml) | This repo's CI | Lints the workflows and shell scripts here and tests the actions, on every pull request and push to `main`. |
@@ -52,10 +53,11 @@ The inputs have **no defaults**: each caller names its board, its default field 
 
 ## Using the scheduled actions
 
-`board-sweep` and `sprint-rollover` work on the whole board, so they run on a schedule from **one** repo, not from every repo. Each action's README has a caller workflow to copy:
+`board-sweep`, `sprint-rollover` and `refine-rough-issues` work on the whole board, so they run on a schedule from **one** repo, not from every repo. Each action's README has a caller workflow to copy:
 
 - [board-sweep](actions/board-sweep/README.md#usage), for example twice a day
 - [sprint-rollover](actions/sprint-rollover/README.md#usage), weekly on the weekday sprints start
+- [refine-rough-issues](actions/refine-rough-issues/README.md#usage), optional, for example as a second job after `board-sweep`
 
 They need the same `BOARD_TOKEN` secret as add-to-board, and unlike add-to-board they **fail** without it, so a missing secret gets noticed. Their other inputs have no defaults either.
 
@@ -124,6 +126,8 @@ The GitHub MCP server gets the `GITHUB_TOKEN` of the job. Claude's edits and com
 
 The action skips issues from a different user than the repo owner, so no other user can give Claude instructions in an issue body. It also skips issues that have the `issue-workflow: refined` marker, for example issues from `create-issue`. Claude gets only the GitHub MCP tools for issues and labels, and can read the files of the repo. It cannot run `Bash`, edit files or ask questions. It writes open questions in one comment on the issue.
 
+Repos without the `refine` job can get their rough issues refined by the [`refine-rough-issues`](actions/refine-rough-issues) action. It runs on a schedule from one repo, and refines a limited number of rough issues of the owner in each run. The [action's README](actions/refine-rough-issues/README.md) tells how to set it up.
+
 ## Versioning
 
 Callers pin to a major version, such as `@v2`, rather than `@main`.
@@ -145,7 +149,9 @@ To make a release of the Actions or the plugin, follow [`RELEASING.md`](RELEASIN
 .github/workflows/   Reusable workflows (on: workflow_call) and this repo's own workflows
 actions/<name>/      One composite action per folder: action.yml, its scripts and a short README
 plugins/<name>/      One Claude Code plugin per folder: .claude-plugin/plugin.json and its skills
-lib/                 Shell helpers shared by the actions: board.sh (board queries and updates), require-inputs.sh
+lib/                 Shell helpers shared by the actions: board.sh (board queries and updates), require-inputs.sh,
+                     render-prompt.sh (fills in a prompt from prompts/)
+prompts/             The prompts for Claude that the actions use, with {{NAME}} placeholders
 tests/<name>/        Tests for the action of the same name, as test-*.sh
 tests/lib/           The fake gh, the shared test setup, and the tests for lib/
 ```
@@ -154,6 +160,7 @@ New additions go where they fit:
 
 - **A step other workflows can use** → a new folder under `actions/`, named after what it does (for example `actions/add-to-board/`).
 - **A whole job other repos call** → a reusable workflow in `.github/workflows/`.
+- **A prompt for Claude** → a new file in `prompts/`. Fill it in with `lib/render-prompt.sh`.
 
 Each new action or workflow also gets a row in [What's here](#whats-here). Its tests go in `tests/<name>/test-*.sh`, which `lint.yml` runs without being edited.
 

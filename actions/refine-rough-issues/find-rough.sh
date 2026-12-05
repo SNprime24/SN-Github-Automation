@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Finds the oldest rough issues of the owner on the board, up to the limit input.
+# Writes to GITHUB_OUTPUT: ready, issues (one "repo number url" line each) and max-turns.
+# shellcheck disable=SC2016 # the $names inside the query are GraphQL variables
+
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+marker='<!-- issue-workflow: refined'
+# Skip issues that are newer than this, so that a running refine-issue workflow can finish first.
+settle_minutes=60
+
+skip() {
+  echo "$1"
+  echo "ready=false" >>"$GITHUB_OUTPUT"
+  exit 0
+}
+
+# NAME VALUE: writes a value that can have more than one line.
+output() {
+  local delimiter="EOF_$RANDOM$RANDOM"
+  printf '%s<<%s\n%s\n%s\n' "$1" "$delimiter" "$2" "$delimiter" >>"$GITHUB_OUTPUT"
+}
+
+if [[ $HAS_TOKENS != true ]]; then
+  skip "::notice::No claude-token or mcp-token was given, so no rough issues were refined."
+fi
+bash "$here/../../lib/require-inputs.sh" BOARD_TOKEN OWNER PROJECT_NUMBER MODEL MAX_TURNS CREATED_SINCE LIMIT
+export GH_TOKEN=$BOARD_TOKEN
+if ! [[ $LIMIT =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::The limit input must be a number of 1 or more, not '$LIMIT'"
+  exit 1
+fi
+if ! [[ $MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::The max-turns input must be a number of 1 or more, not '$MAX_TURNS'"
+  exit 1
+fi
+if ! [[ $CREATED_SINCE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! since=$(date -u -d "$CREATED_SINCE" +%FT%TZ 2>/dev/null); then
+  echo "::error::The created-since input must be a date like 2026-12-31, not '$CREATED_SINCE'"
+  exit 1
+fi
+settled=$(date -u -d "$settle_minutes minutes ago" +%FT%TZ)
+
+cards_query='
+  query($login: String!, $number: Int!, $endCursor: String) {
+    user(login: $login) { projectV2(number: $number) {
+      items(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          isArchived
+          status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          content { ... on Issue {
+            number url state createdAt body author { login }
+            repository { name nameWithOwner isArchived isFork owner { login } }
+          } }
+        }
+      }
+    } }
+  }'
+
+# One line per rough issue: created, repo with owner, repo name, number, URL.
+# A rough issue is open, from the owner, in a repo of the owner, not in Done, and has no marker.
+rough_filter='
+  ($owner | ascii_downcase) as $me
+  | .data.user.projectV2.items.nodes[]
+  | select(.isArchived | not)
+  | .status.name as $status
+  | (.content // {}) as $issue
+  | select($issue.state == "OPEN" and $status != "Done")
+  | select(($issue.author.login // "" | ascii_downcase) == $me)
+  | select(($issue.repository.owner.login | ascii_downcase) == $me)
+  | select(($issue.repository.isArchived or $issue.repository.isFork) | not)
+  | select($issue.createdAt >= $since and $issue.createdAt <= $settled)
+  | select($issue.body | contains($marker) | not)
+  | [$issue.createdAt, $issue.repository.nameWithOwner, $issue.repository.name, $issue.number, $issue.url]
+  | @tsv'
+
+# Oldest first, so the issues are refined in the order they were created.
+rough=$(gh api graphql --paginate -f query="$cards_query" -f login="$OWNER" -F number="$PROJECT_NUMBER" \
+  | jq -r --arg owner "$OWNER" --arg since "$since" --arg settled "$settled" --arg marker "$marker" "$rough_filter" \
+  | sort)
+
+found=0
+issues=""
+while IFS=$'\t' read -r _created repo name number url; do
+  [[ -z $repo ]] && continue
+  [[ " $SKIP_REPOS " == *" $name "* ]] && continue
+  found=$((found + 1))
+  ((found > LIMIT)) && continue
+  issues+="$repo $number $url"$'\n'
+done <<<"$rough"
+
+if ((found == 0)); then
+  skip "Found no rough issues created since $CREATED_SINCE"
+fi
+count=$((found < LIMIT ? found : LIMIT))
+echo "Found $found rough issues. This run refines $count of them:"
+printf '%s' "$issues"
+
+echo "ready=true" >>"$GITHUB_OUTPUT"
+echo "max-turns=$((MAX_TURNS * count))" >>"$GITHUB_OUTPUT"
+output issues "${issues%$'\n'}"

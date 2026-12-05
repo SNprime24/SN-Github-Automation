@@ -59,6 +59,7 @@ if [[ $command == "api graphql" ]]; then
       fi
       response='{}'
       ;;
+    *'author { login }'*) response=$(<"$dir/rough.json") ;;
     *timelineItems*) response=$(read_or "$dir/timeline/$node_id.json" '{"data":{"node":{"timelineItems":{"nodes":[]}}}}') ;;
     *'on ProjectV2Item {'*) response=$(<"$dir/item.json") ;;
     *viewerCanReopen*) response=$(<"$dir/closed.json") ;;
@@ -72,6 +73,7 @@ if [[ $command == "api graphql" ]]; then
   esac
 else
   repo=""
+  number=""
   while (($#)); do
     case $1 in
       --jq)
@@ -82,12 +84,25 @@ else
         repo=${2#*/}
         shift 2
         ;;
-      *) shift ;;
+      --json)
+        shift 2
+        ;;
+      *)
+        [[ -z $number && $1 != -* ]] && number=$1
+        shift
+        ;;
     esac
   done
   case $command in
     "repo list") response=$(<"$dir/repos.json") ;;
     "issue list") response=$(read_or "$dir/issues/$repo.json" '[]') ;;
+    # An issue that the fake claude refined has the marker in its body.
+    "issue view")
+      body="Rough text"
+      [[ -e $dir/refined/$repo-$number ]] && body="Clear text
+<!-- issue-workflow: refined 2026-12-05T00:00:00Z -->"
+      response=$(jq -n --arg body "$body" '{body: $body}')
+      ;;
     "search issues") response=$(read_or "$dir/search.json" '[]') ;;
     *)
       echo "fake gh: unsupported command: gh $command" >&2

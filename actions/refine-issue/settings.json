@@ -10,7 +10,8 @@
       "mcp__github__list_issue_types",
       "mcp__github__list_label",
       "mcp__github__get_label",
-      "mcp__github__add_issue_comment"
+      "mcp__github__add_issue_comment",
+      "mcp__github__get_file_contents"
     ],
     "deny": [
       "Bash",
