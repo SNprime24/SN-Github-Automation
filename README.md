@@ -171,7 +171,7 @@ Every pull request runs [`lint.yml`](.github/workflows/lint.yml):
 - **shellcheck** on the scripts in `lib/`, `actions/` and `tests/`
 - **Every `tests/*/test-*.sh`**, which run the scripts against a fake `gh` and check exactly which changes they make
 - **The no-token checks:** add-to-board and refine-issue must skip without a token, and board-sweep and sprint-rollover must fail
-- **The plugin manifests** must be valid JSON. For a fuller check, run `claude plugin validate .` and `claude plugin validate plugins/issue-workflow` locally
+- **The plugin manifests and `actions/*/settings.json`** must be valid JSON. For a fuller check, run `claude plugin validate .` and `claude plugin validate plugins/issue-workflow` locally
 
 The script tests can also be run locally with bash and jq:
 

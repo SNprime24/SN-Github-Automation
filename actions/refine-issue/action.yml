@@ -79,9 +79,8 @@ runs:
         plugin_marketplaces: https://github.com/SNprime24/SN-Github-Automation.git
         plugins: issue-workflow@sn-github-automation
         prompt: ${{ steps.prepare.outputs.prompt }}
+        settings: ${{ github.action_path }}/settings.json
         claude_args: |
           --model ${{ inputs.model }}
           --max-turns ${{ inputs.max-turns }}
           --mcp-config ${{ runner.temp }}/refine-mcp-config.json
-          --allowedTools "Skill,Read,Glob,Grep,mcp__github__get_me,mcp__github__issue_read,mcp__github__issue_write,mcp__github__list_issue_types,mcp__github__list_label,mcp__github__get_label,mcp__github__add_issue_comment"
-          --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,AskUserQuestion"

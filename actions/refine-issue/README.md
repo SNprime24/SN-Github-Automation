@@ -77,7 +77,7 @@ None have defaults. A run with both tokens and a missing input fails with an err
 - Claude writes open questions in one comment on the issue.
 - Claude does not change the project board. The `add-to-board` action sets the board fields.
 
-To change what Claude does, change [`prompt.md`](prompt.md).
+To change what Claude does, change [`prompt.md`](prompt.md). To change the tools that Claude can use, change the `allow` and `deny` lists in [`settings.json`](settings.json).
 
 ## Requirements
 
@@ -92,6 +92,7 @@ To change what Claude does, change [`prompt.md`](prompt.md).
 | [`action.yml`](action.yml) | Inputs, outputs and the steps |
 | [`check-issue.sh`](check-issue.sh) | Decides if the action refines the issue, or skips it with a notice |
 | [`prompt.md`](prompt.md) | The prompt for Claude |
+| [`settings.json`](settings.json) | Claude Code settings: the tools that Claude can and cannot use |
 | [`write-prompt.sh`](write-prompt.sh) | Fills in the issue number and repo in the prompt |
 | [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with `mcp-token` |
 | [`../../tests/refine-issue/`](../../tests/refine-issue) | Tests for the scripts |

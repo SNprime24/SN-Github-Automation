@@ -21,8 +21,8 @@ jobs:
           ./actionlint -color
       - name: shellcheck
         run: shellcheck -x lib/*.sh actions/*/*.sh tests/*/*.sh
-      - name: Plugin manifests are valid JSON
-        run: jq empty .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json
+      - name: Plugin manifests and action settings are valid JSON
+        run: jq empty .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json actions/*/settings.json
 
   test-scripts:
     runs-on: ubuntu-latest
