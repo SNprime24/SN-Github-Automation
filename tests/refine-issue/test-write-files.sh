@@ -29,7 +29,7 @@ else
   result "prompt has the issue, repo and owner" fail "$output"
 fi
 
-MCP_TOKEN=secret MCP_CONFIG="$work/mcp.json" bash "$action_dir/write-mcp-config.sh"
+GITHUB_TOKEN=secret MCP_CONFIG="$work/mcp.json" bash "$action_dir/write-mcp-config.sh"
 auth=$(jq -r '.mcpServers.github.headers.Authorization' "$work/mcp.json")
 url=$(jq -r '.mcpServers.github.url' "$work/mcp.json")
 toolsets=$(jq -r '.mcpServers.github.headers["X-MCP-Toolsets"]' "$work/mcp.json")

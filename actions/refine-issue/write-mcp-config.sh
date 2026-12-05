@@ -3,7 +3,7 @@
 # The server gives list_label only with the labels toolset. get_me is not available with GITHUB_TOKEN.
 set -euo pipefail
 
-jq -n --arg auth "Bearer $MCP_TOKEN" '
+jq -n --arg auth "Bearer $GITHUB_TOKEN" '
   {
     mcpServers: {
       github: {

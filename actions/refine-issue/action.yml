@@ -9,12 +9,6 @@ inputs:
       Claude Code OAuth token, usually `secrets.CLAUDE_CODE_OAUTH_TOKEN`. If it's empty, the action
       skips with a notice instead of failing.
     required: false
-  mcp-token:
-    description: >-
-      Not used. The GitHub MCP server gets the GITHUB_TOKEN of the job. The input stays, so that old
-      callers do not break. Remove it from the caller.
-    required: false
-    deprecationMessage: The action ignores mcp-token. Remove it from the caller.
   model:
     description: Claude model that refines the issue, for example `claude-sonnet-5-5`.
     required: true
@@ -64,8 +58,8 @@ runs:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         REPOSITORY: ${{ github.repository }}
         REPO_OWNER: ${{ github.repository_owner }}
-        # The job's GITHUB_TOKEN. Thus Claude writes as github-actions[bot], with the job's permissions only.
-        MCP_TOKEN: ${{ github.token }}
+        # Claude writes as github-actions[bot], with the job's permissions only.
+        GITHUB_TOKEN: ${{ github.token }}
         MCP_CONFIG: ${{ runner.temp }}/refine-mcp-config.json
       run: |
         bash "$GITHUB_ACTION_PATH/write-prompt.sh"

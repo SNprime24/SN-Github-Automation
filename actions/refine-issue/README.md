@@ -60,7 +60,6 @@ None have defaults. A run with `claude-token` and a missing input fails with an 
 | Input | Required | What it is |
 |---|---|---|
 | `claude-token` | no | A Claude Code OAuth token, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. Make it with `claude setup-token`. The runs use the limits of your Claude plan. If it is empty, the action skips with a notice. |
-| `mcp-token` | no | Not used. The action gives the GitHub MCP server the `GITHUB_TOKEN` of the job. The input stays, so that old callers do not break. Remove it from your caller. |
 | `model` | yes | The Claude model that refines the issue, for example `claude-sonnet-5-5`. |
 | `max-turns` | yes | The maximum number of turns for Claude, for example `40`. A turn is one reply of Claude, often with a tool call. The run stops after this number, also when the refine is not done. A higher number costs more. |
 

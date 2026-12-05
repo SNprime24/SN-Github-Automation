@@ -120,7 +120,7 @@ The [`refine-issue`](actions/refine-issue) action refines a rough issue when you
 
 If the secret is not set, the job ends with a notice and does not fail. Thus you can add the job to a repo without the secret.
 
-The GitHub MCP server gets the `GITHUB_TOKEN` of the job, so you do not need a personal access token. Claude's edits and comments show `github-actions[bot]` as the author.
+The GitHub MCP server gets the `GITHUB_TOKEN` of the job. Claude's edits and comments show `github-actions[bot]` as the author.
 
 The action skips issues from a different user than the repo owner, so no other user can give Claude instructions in an issue body. It also skips issues that have the `issue-workflow: refined` marker, for example issues from `create-issue`. Claude gets only the GitHub MCP tools for issues and labels, and can read the files of the repo. It cannot run `Bash`, edit files or ask questions. It writes open questions in one comment on the issue.
 
