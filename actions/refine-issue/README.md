@@ -73,7 +73,7 @@ None have defaults. A run with `claude-token` and a missing input fails with an 
 
 - Claude gets the GitHub MCP server with the `GITHUB_TOKEN` of the job, and only its issue and label tools. Thus its edits and comments show `github-actions[bot]` as the author.
 - The token has only the permissions of the job, and it expires when the job ends.
-- Claude can read the files of the repo.
+- Claude can read the files of the repo. Its MCP server has no `repos` toolset, so the `get_file_contents` tool in `settings.json` is not available here. The refine of `board-sweep` uses that tool.
 - Claude cannot run `Bash`, edit files, use the web or ask questions.
 - Claude writes open questions in one comment on the issue.
 - Claude does not change the project board. The `add-to-board` action sets the board fields.
@@ -96,5 +96,5 @@ To change what Claude does, change [`prompt.md`](prompt.md). To change the tools
 | [`settings.json`](settings.json) | Claude Code settings: the tools that Claude can and cannot use |
 | [`render-prompt.sh`](render-prompt.sh) | Prints the prompt with the issue number, repo and repo owner filled in. The refine step of [`board-sweep`](../board-sweep) uses it too. |
 | [`write-prompt.sh`](write-prompt.sh) | Writes the prompt from `render-prompt.sh` to the step outputs |
-| [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with the `GITHUB_TOKEN` and the toolsets |
+| [`write-mcp-config.sh`](write-mcp-config.sh) | Writes the GitHub MCP server config with the `GITHUB_TOKEN` and the toolsets. `MCP_TOOLSETS` changes the toolsets. |
 | [`../../tests/refine-issue/`](../../tests/refine-issue) | Tests for the scripts |

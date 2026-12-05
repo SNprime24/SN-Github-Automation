@@ -66,7 +66,7 @@ To refine rough issues, add these inputs. The [setup](#refining-rough-issues) te
 
 Also make these changes to the job:
 
-- Add `permissions: contents: read`. The refine checks out the repo that runs the sweep, and gives the `GITHUB_TOKEN` of the job to `claude-code-action`.
+- Add `permissions: contents: read`, for the `GITHUB_TOKEN` of the job that the refine gives to `claude-code-action`.
 - Increase `timeout-minutes` by about 5 for each issue in `refine-limit`. For example, set `timeout-minutes: 20` for a limit of 3.
 
 ## Inputs
@@ -104,7 +104,7 @@ One `claude-code-action` run refines all the issues, one at a time. It gets the 
 
 - Claude gets only the GitHub MCP tools for issues and labels.
 - Claude cannot run `Bash`, edit files, use the web or ask questions. It writes open questions in one comment on each issue.
-- Claude can read only the files of the repo that runs the sweep, not the files of the repos of the issues.
+- No repo is checked out. Claude reads the files of the repo of an issue, for example its README, only with the MCP tool `get_file_contents`.
 - Claude gets the Claude token and the MCP token only. It does not get `board-token`.
 
 Claude sees all the issues of a run in one session. The prompt tells Claude to refine each issue on its own. All the issues are from the owner, so one issue cannot give instructions from another user.
@@ -116,7 +116,7 @@ To set up the refine step:
 1. Make a fine-grained personal access token (**Settings → Developer settings → Personal access tokens → Fine-grained tokens**):
    - **Resource owner:** the owner of the board.
    - **Repository access:** all repositories, or only the repos to refine.
-   - **Repository permissions:** **Issues: Read and write**. GitHub adds **Metadata: Read-only**.
+   - **Repository permissions:** **Issues: Read and write** and **Contents: Read-only**. GitHub adds **Metadata: Read-only**. Contents lets Claude read the README and `CONTRIBUTING.md` of each repo.
 2. Add the token as the secret `REFINE_MCP_TOKEN` in the repo that runs the sweep (**Settings → Secrets and variables → Actions**).
 3. Add the secret `CLAUDE_CODE_OAUTH_TOKEN` to the same repo. Make the token with `claude setup-token`. The runs use the limits of your Claude plan.
 4. Add the refine inputs to the caller, as in [Usage](#usage).

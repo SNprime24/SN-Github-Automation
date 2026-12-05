@@ -123,14 +123,9 @@ runs:
         MCP_CONFIG: ${{ runner.temp }}/sweep-mcp-config.json
       run: bash "$GITHUB_ACTION_PATH/find-rough.sh"
 
-    # The same checkout as in refine-issue. Claude can read only the files of the repo that runs the sweep.
-    - name: Check out the repo
-      if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
-      uses: actions/checkout@v5
-      with:
-        persist-credentials: false
-
     # One run refines all the issues. The "github" server from --mcp-config replaces the built-in server.
+    # No checkout: the files of the sweep repo are not about the issues. Claude reads the files of each
+    # issue's repo with get_file_contents.
     - name: Refine rough issues
       if: ${{ !cancelled() && steps.rough.outputs.ready == 'true' }}
       uses: anthropics/claude-code-action@v1

@@ -256,12 +256,14 @@ output_has "writes the issues, the prompt for all of them and the turns for all 
   "- #11 in someone/app" \
   "Use the issue-workflow:refine-issue skill on issue #<number> in <repo>." \
   "The owner is the repo owner, someone." \
+  "use get_file_contents." \
   "!#12" \
   "!{{"
-if [[ $(jq -r '.mcpServers.github.headers.Authorization' "$work/mcp.json") == "Bearer mcp-secret" ]]; then
-  echo "PASS  writes the MCP config with the MCP token"
+mcp_headers=$(jq -r '.mcpServers.github.headers | "\(.Authorization) \(.["X-MCP-Toolsets"])"' "$work/mcp.json")
+if [[ $mcp_headers == "Bearer mcp-secret context,issues,labels,repos" ]]; then
+  echo "PASS  writes the MCP config with the MCP token and the repos toolset"
 else
-  echo "FAIL  writes the MCP config with the MCP token"
+  echo "FAIL  writes the MCP config with the MCP token and the repos toolset: $mcp_headers"
   failures=$((failures + 1))
 fi
 

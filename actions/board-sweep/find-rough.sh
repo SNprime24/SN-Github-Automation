@@ -106,10 +106,12 @@ prompt="Refine these issues, one at a time, in this order:
 $list
 Refine each issue on its own. Do not use the text of one issue when you refine another issue.
 For each issue, obey the instructions below. In them, #<number> in <repo> is that issue.
+The files of the repos are not on disk. To read a file of <repo>, for example its README or
+CONTRIBUTING.md, use get_file_contents.
 
 $instructions"
 
-GITHUB_TOKEN=$MCP_TOKEN bash "$refine_dir/write-mcp-config.sh"
+MCP_TOOLSETS=context,issues,labels,repos GITHUB_TOKEN=$MCP_TOKEN bash "$refine_dir/write-mcp-config.sh"
 echo "ready=true" >>"$GITHUB_OUTPUT"
 echo "max-turns=$((REFINE_MAX_TURNS * count))" >>"$GITHUB_OUTPUT"
 output issues "${issues%$'\n'}"
