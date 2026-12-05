@@ -8,7 +8,9 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 refine_dir="$here/../refine-issue"
-plugin_dir="$here/../../plugins/issue-workflow"
+# The same marketplace and plugin as in actions/refine-issue/action.yml.
+marketplace=https://github.com/SNprime24/SN-Github-Automation.git
+plugin=issue-workflow@sn-github-automation
 marker='<!-- issue-workflow: refined'
 # Skip issues that are newer than this, so that a running refine-issue workflow can finish first.
 settle_minutes=60
@@ -84,6 +86,10 @@ if ! command -v claude >/dev/null; then
   npm install --global --no-audit --no-fund @anthropic-ai/claude-code
   echo "::endgroup::"
 fi
+echo "::group::Install the $plugin plugin"
+claude plugin marketplace add "$marketplace" </dev/null
+claude plugin install "$plugin" </dev/null
+echo "::endgroup::"
 
 GITHUB_TOKEN=$MCP_TOKEN bash "$refine_dir/write-mcp-config.sh"
 # Claude runs in an empty folder, so it cannot read the files of the repo that runs the sweep.
@@ -104,7 +110,6 @@ for entry in "${queue[@]:0:REFINE_LIMIT}"; do
     --mcp-config "$MCP_CONFIG" \
     --strict-mcp-config \
     --settings "$refine_dir/settings.json" \
-    --plugin-dir "$plugin_dir" \
     --no-session-persistence </dev/null) || echo "claude ended with exit status $?"
   echo "::endgroup::"
 

@@ -181,11 +181,15 @@ Reopened 2 issues" \
 
 ### refine-rough.sh
 
-# A fake claude: logs the issue from the prompt, the flags and the tokens it can see, then refines the issue.
-# An issue with a fail-refine/<repo>-<number> file stays rough.
+# A fake claude: logs each plugin command. For a refine, it logs the issue from the prompt, the flags and
+# the tokens it can see, then refines the issue. An issue with a fail-refine/<repo>-<number> file stays rough.
 cat >"$work/bin/claude" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ $1 == plugin ]]; then
+  echo "$*" >>"$FAKE_GH_DIR/calls.log"
+  exit 0
+fi
 while (($#)); do
   case $1 in
     -p) prompt=$2; shift 2 ;;
@@ -241,9 +245,13 @@ items_page "$(issue_card someone/app 11 2026-11-03T00:00:00Z SomeOne),
   $(issue_card someone/app 13 2999-01-01T00:00:00Z),
   { \"isArchived\": false, \"status\": null, \"content\": {} },
   { \"isArchived\": false, \"status\": null, \"content\": null }" >"$data/rough.json"
+plugin_calls="plugin marketplace add https://github.com/SNprime24/SN-Github-Automation.git
+plugin install issue-workflow@sn-github-automation"
+
 run_case "refines only the oldest rough issues of the owner, up to the limit, without the board token" \
   "$action/refine-rough.sh" 0 \
-  "refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
+  "$plugin_calls
+refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
 refine someone/app#11 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none" \
   "Refined https://github.com/someone/app/issues/1
 Refined https://github.com/someone/app/issues/11
@@ -254,7 +262,8 @@ rm -f "$data"/refined/*
 touch "$data/fail-refine/app-1"
 run_case "warns about an issue that stays rough, refines the next one and fails at the end" \
   "$action/refine-rough.sh" 1 \
-  "refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
+  "$plugin_calls
+refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
 refine someone/app#11 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none" \
   "::warning::Claude did not refine https://github.com/someone/app/issues/1. The next sweep tries it again.
 Refined https://github.com/someone/app/issues/11
