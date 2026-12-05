@@ -75,14 +75,21 @@ jobs:
           owner: someone
           project-number: 1
           sprint-tz: UTC
-      - name: Check that add-to-board skipped and the others failed
+      - name: refine-issue with no token
+        id: refine
+        uses: ./actions/refine-issue
+        with:
+          claude-token: ''
+          mcp-token: ''
+      - name: Check that add-to-board and refine-issue skipped and the others failed
         env:
           ITEM_ID: ${{ steps.board.outputs.item-id }}
           SWEEP: ${{ steps.sweep.outcome }}
           ROLLOVER: ${{ steps.rollover.outcome }}
+          REFINE_RAN: ${{ steps.refine.outputs.ran }}
         run: |
-          if [[ -n "$ITEM_ID" || "$SWEEP" != failure || "$ROLLOVER" != failure ]]; then
-            echo "::error::Expected a skip and two failures, got item '$ITEM_ID', board-sweep $SWEEP, sprint-rollover $ROLLOVER"
+          if [[ -n "$ITEM_ID" || "$SWEEP" != failure || "$ROLLOVER" != failure || "$REFINE_RAN" != false ]]; then
+            echo "::error::Expected two skips and two failures, got item '$ITEM_ID', board-sweep $SWEEP, sprint-rollover $ROLLOVER, refine-issue ran '$REFINE_RAN'"
             exit 1
           fi
-          echo "add-to-board skipped; board-sweep and sprint-rollover failed as expected"
+          echo "add-to-board and refine-issue skipped; board-sweep and sprint-rollover failed as expected"
