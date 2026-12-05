@@ -9,9 +9,8 @@ Shared GitHub Actions workflows and actions that other repositories import, so t
 | [`actions/add-to-board`](actions/add-to-board) | Composite action | Adds the issue that triggered the workflow to a project board, then fills empty **Priority**, **Size** and **Status** fields with defaults and an empty **Sprint** with the next sprint. |
 | [`actions/board-sweep`](actions/board-sweep) | Composite action, scheduled | Safety net: adds open issues that aren't on the board yet, fills empty fields, warns when sprints run out, and reopens closed issues whose card was moved out of Done. |
 | [`actions/sprint-rollover`](actions/sprint-rollover) | Composite action, scheduled | At the start of a sprint, moves unfinished Todo and Backlog cards to Backlog in the next sprint. Has a dry run. |
-| [`add-to-board.yml`](.github/workflows/add-to-board.yml) | This repo's caller | Calls `add-to-board@v2`, so issues in this repo reach the board like issues in any other repo. |
+| [`add-to-board.yml`](.github/workflows/add-to-board.yml) | This repo's caller | Calls `add-to-board@v2`, so issues in this repo reach the board like issues in any other repo. Its `refine` job refines new issues from the owner. See [Refining new issues automatically](#refining-new-issues-automatically). |
 | [`plugins/issue-workflow`](plugins/issue-workflow) | Claude Code plugin | Skills that take Claude through an issue: `start-work` (branch + In Progress on the board), `finish-work` (pull request + Review on the board), `create-issue` (makes a clear issue from a short request) and `refine-issue` (turns a rough issue into a clear task). See [Using the Claude Code plugin](#using-the-claude-code-plugin). |
-| [`refine-new-issue.yml`](.github/workflows/refine-new-issue.yml) | This repo's workflow | Runs the `refine-issue` skill with `claude-code-action` on each new issue from the owner. See [Refining new issues automatically](#refining-new-issues-automatically). |
 | [`lint.yml`](.github/workflows/lint.yml) | This repo's CI | Lints the workflows and shell scripts here and tests the actions, on every pull request and push to `main`. |
 
 ## Using the add-to-board action
@@ -112,9 +111,9 @@ The skills use the GitHub and GitHub Projects MCP servers, and fall back to the 
 
 ## Refining new issues automatically
 
-[`refine-new-issue.yml`](.github/workflows/refine-new-issue.yml) refines a rough issue when you open it. It runs [`claude-code-action`](https://github.com/anthropics/claude-code-action) with the `refine-issue` skill of this plugin. The workflow runs next to `add-to-board.yml` and does not change the board.
+The `refine` job in [`add-to-board.yml`](.github/workflows/add-to-board.yml) refines a rough issue when you open it. It runs [`claude-code-action`](https://github.com/anthropics/claude-code-action) with the `refine-issue` skill of this plugin. It runs next to the `add` job and does not change the board.
 
-**When it runs.** The workflow starts on `issues: opened` and skips these issues:
+**When it runs.** The job runs on `issues: opened`, not on `reopened`. It skips these issues:
 
 - Issues from a different user than the repo owner. Thus no other user can give Claude instructions in an issue body.
 - Issues that have the `issue-workflow: refined` marker, for example issues from `create-issue`.
@@ -126,7 +125,7 @@ The skills use the GitHub and GitHub Projects MCP servers, and fall back to the 
 | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude token. Make it with `claude setup-token`. The runs use the limits of your Claude plan. |
 | `REFINE_MCP_TOKEN` | A fine-grained personal access token for the GitHub MCP server. Give it access to the repo, with **Issues: Read and write**. **Metadata: Read** is added automatically. |
 
-If one of the secrets is not set, the run ends with a notice and does not fail. Thus you can copy the workflow to a repo without the secrets.
+If one of the secrets is not set, the job ends with a notice and does not fail. Thus you can copy the workflow to a repo without the secrets.
 
 **What Claude can do.** Claude gets only the GitHub MCP tools for issues and labels, and can read the files of the repo. It cannot run `Bash`, edit files or ask questions. It writes open questions in one comment on the issue.
 
