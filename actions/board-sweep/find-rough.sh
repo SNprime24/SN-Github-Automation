@@ -1,27 +1,39 @@
 #!/usr/bin/env bash
-# Refines open issues from the owner that have no issue-workflow marker, a limited number in each sweep.
-# Each refine runs the refine-issue skill with the claude CLI, the prompt and settings of actions/refine-issue,
-# and the GitHub MCP server with mcp-token.
+# Finds the oldest rough issues of the owner, up to refine-limit, for the refine step of the sweep.
+# Writes to GITHUB_OUTPUT: ready, issues (one "repo number url" line each), prompt and max-turns.
+# Also writes the GitHub MCP server config with mcp-token to MCP_CONFIG.
 # shellcheck disable=SC2016 # the $names inside the query are GraphQL variables
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 refine_dir="$here/../refine-issue"
-# The same marketplace and plugin as in actions/refine-issue/action.yml.
-marketplace=https://github.com/SNprime24/SN-Github-Automation.git
-plugin=issue-workflow@sn-github-automation
 marker='<!-- issue-workflow: refined'
 # Skip issues that are newer than this, so that a running refine-issue workflow can finish first.
 settle_minutes=60
 
-if [[ -z $CLAUDE_TOKEN || -z $MCP_TOKEN ]]; then
-  echo "::notice::No claude-token or mcp-token was given, so no rough issues were refined."
+skip() {
+  echo "$1"
+  echo "ready=false" >>"$GITHUB_OUTPUT"
   exit 0
+}
+
+# NAME VALUE: writes a value that can have more than one line.
+output() {
+  local delimiter="EOF_$RANDOM$RANDOM"
+  printf '%s<<%s\n%s\n%s\n' "$1" "$delimiter" "$2" "$delimiter" >>"$GITHUB_OUTPUT"
+}
+
+if [[ -z $CLAUDE_TOKEN || -z $MCP_TOKEN ]]; then
+  skip "::notice::No claude-token or mcp-token was given, so no rough issues were refined."
 fi
 bash "$here/../../lib/require-inputs.sh" REFINE_MODEL REFINE_MAX_TURNS REFINE_SINCE REFINE_LIMIT
 if ! [[ $REFINE_LIMIT =~ ^[1-9][0-9]*$ ]]; then
   echo "::error::The refine-limit input must be a number of 1 or more, not '$REFINE_LIMIT'"
+  exit 1
+fi
+if ! [[ $REFINE_MAX_TURNS =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::The refine-max-turns input must be a number of 1 or more, not '$REFINE_MAX_TURNS'"
   exit 1
 fi
 if ! [[ $REFINE_SINCE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! since=$(date -u -d "$REFINE_SINCE" +%FT%TZ 2>/dev/null); then
@@ -69,61 +81,36 @@ rough=$(gh api graphql --paginate -f query="$cards_query" -f login="$OWNER" -F n
   | jq -r --arg owner "$OWNER" --arg since "$since" --arg settled "$settled" --arg marker "$marker" "$rough_filter" \
   | sort)
 
-queue=()
+found=0
+issues=""
+list=""
 while IFS=$'\t' read -r _created repo name number url; do
   [[ -z $repo ]] && continue
   [[ " $SKIP_REPOS " == *" $name "* ]] && continue
-  queue+=("$repo $number $url")
+  found=$((found + 1))
+  ((found > REFINE_LIMIT)) && continue
+  issues+="$repo $number $url"$'\n'
+  list+="- #$number in $repo"$'\n'
 done <<<"$rough"
 
-if ((${#queue[@]} == 0)); then
-  echo "Found no rough issues created since $REFINE_SINCE"
-  exit 0
+if ((found == 0)); then
+  skip "Found no rough issues created since $REFINE_SINCE"
 fi
+count=$((found < REFINE_LIMIT ? found : REFINE_LIMIT))
+echo "Found $found rough issues. This sweep refines $count of them:"
+printf '%s' "$issues"
 
-if ! command -v claude >/dev/null; then
-  echo "::group::Install the claude CLI"
-  npm install --global --no-audit --no-fund @anthropic-ai/claude-code
-  echo "::endgroup::"
-fi
-echo "::group::Install the $plugin plugin"
-claude plugin marketplace add "$marketplace" </dev/null
-claude plugin install "$plugin" </dev/null
-echo "::endgroup::"
+# The instructions of refine-issue, for any one issue of the list.
+instructions=$(ISSUE_NUMBER='<number>' REPOSITORY='<repo>' REPO_OWNER=$OWNER bash "$refine_dir/render-prompt.sh")
+prompt="Refine these issues, one at a time, in this order:
+$list
+Refine each issue on its own. Do not use the text of one issue when you refine another issue.
+For each issue, obey the instructions below. In them, #<number> in <repo> is that issue.
+
+$instructions"
 
 GITHUB_TOKEN=$MCP_TOKEN bash "$refine_dir/write-mcp-config.sh"
-# Claude runs in an empty folder, so it cannot read the files of the repo that runs the sweep.
-empty_dir=$(mktemp -d)
-
-refined=0
-failed=0
-for entry in "${queue[@]:0:REFINE_LIMIT}"; do
-  read -r repo number url <<<"$entry"
-  prompt=$(ISSUE_NUMBER=$number REPOSITORY=$repo REPO_OWNER=$OWNER bash "$refine_dir/render-prompt.sh")
-
-  echo "::group::Refine $url"
-  # Claude gets only the Claude token. The board token and the MCP token stay out of its environment.
-  (cd "$empty_dir" && env -u GH_TOKEN -u MCP_TOKEN -u CLAUDE_TOKEN CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_TOKEN" \
-    claude -p "$prompt" \
-    --model "$REFINE_MODEL" \
-    --max-turns "$REFINE_MAX_TURNS" \
-    --mcp-config "$MCP_CONFIG" \
-    --strict-mcp-config \
-    --settings "$refine_dir/settings.json" \
-    --no-session-persistence </dev/null) || echo "claude ended with exit status $?"
-  echo "::endgroup::"
-
-  if body=$(gh issue view "$number" -R "$repo" --json body --jq .body) && [[ $body == *"$marker"* ]]; then
-    echo "Refined $url"
-    refined=$((refined + 1))
-  else
-    echo "::warning::Claude did not refine $url. The next sweep tries it again."
-    failed=$((failed + 1))
-  fi
-done
-
-echo "Refined $refined of ${#queue[@]} rough issues. The limit of each sweep is $REFINE_LIMIT."
-if ((failed)); then
-  echo "::error::$failed refines failed. Open the 'Refine' groups of this log to see why."
-  exit 1
-fi
+echo "ready=true" >>"$GITHUB_OUTPUT"
+echo "max-turns=$((REFINE_MAX_TURNS * count))" >>"$GITHUB_OUTPUT"
+output issues "${issues%$'\n'}"
+output prompt "$prompt"

@@ -179,38 +179,7 @@ Reopened https://github.com/someone/app/issues/8 (card is in 'no status')
 Reopened 2 issues" \
   REOPEN_SETTLE_SECONDS=0
 
-### refine-rough.sh
-
-# A fake claude: logs each plugin command. For a refine, it logs the issue from the prompt, the flags and
-# the tokens it can see, then refines the issue. An issue with a fail-refine/<repo>-<number> file stays rough.
-cat >"$work/bin/claude" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ $1 == plugin ]]; then
-  echo "$*" >>"$FAKE_GH_DIR/calls.log"
-  exit 0
-fi
-while (($#)); do
-  case $1 in
-    -p) prompt=$2; shift 2 ;;
-    --model) model=$2; shift 2 ;;
-    --max-turns) turns=$2; shift 2 ;;
-    --mcp-config) mcp=$(jq -r '.mcpServers.github.headers.Authorization' "$2"); shift 2 ;;
-    *) shift ;;
-  esac
-done
-issue=$(grep -o '#[0-9]* in [^ ]*\.' <<<"$prompt" | head -n 1)
-number=${issue%% *}
-number=${number#\#}
-repo=${issue##* }
-repo=${repo%.}
-echo "refine $repo#$number model=$model turns=$turns mcp=$mcp oauth=${CLAUDE_CODE_OAUTH_TOKEN:-none} gh=${GH_TOKEN:-none} mcp_token=${MCP_TOKEN:-none}" \
-  >>"$FAKE_GH_DIR/calls.log"
-if [[ ! -e $FAKE_GH_DIR/fail-refine/${repo#*/}-$number ]]; then
-  touch "$FAKE_GH_DIR/refined/${repo#*/}-$number"
-fi
-EOF
-chmod +x "$work/bin/claude"
+### find-rough.sh and check-refined.sh
 
 # REPO NUMBER CREATED [AUTHOR STATE STATUS BODY CARD_ARCHIVED REPO_ARCHIVED]: a card for an issue in REPO (owner/name)
 issue_card() {
@@ -224,11 +193,35 @@ issue_card() {
           isFork: false, owner: { login: ($repo | split("/")[0]) } } } }'
 }
 
-refine_env=(CLAUDE_TOKEN=oauth-secret MCP_TOKEN=mcp-secret REFINE_MODEL=some-model REFINE_MAX_TURNS=5
-  REFINE_SINCE=2026-11-01 REFINE_LIMIT=2 SKIP_REPOS=private-notes MCP_CONFIG="$work/mcp.json")
+# NAME LINE...: checks that GITHUB_OUTPUT has each LINE, and has no LINE that starts with "!".
+output_has() {
+  local name=$1 line ok=1
+  shift
+  for line in "$@"; do
+    if [[ $line == '!'* ]]; then
+      if grep -qF -- "${line#!}" "$work/output"; then
+        echo "  GITHUB_OUTPUT contains: ${line#!}"
+        ok=0
+      fi
+    elif ! grep -qF -- "$line" "$work/output"; then
+      echo "  GITHUB_OUTPUT doesn't contain: $line"
+      ok=0
+    fi
+  done
+  if ((ok)); then
+    echo "PASS  $name"
+  else
+    echo "FAIL  $name"
+    while IFS= read -r line; do echo "    $line"; done <"$work/output"
+    failures=$((failures + 1))
+  fi
+}
+
+find_env=(CLAUDE_TOKEN=oauth-secret MCP_TOKEN=mcp-secret REFINE_MODEL=some-model REFINE_MAX_TURNS=5
+  REFINE_SINCE=2026-11-01 REFINE_LIMIT=2 SKIP_REPOS=private-notes MCP_CONFIG="$work/mcp.json"
+  GITHUB_OUTPUT="$work/output")
 
 reset_data
-mkdir -p "$data/refined" "$data/fail-refine"
 items_page "$(issue_card someone/app 11 2026-11-03T00:00:00Z SomeOne),
   $(issue_card someone/app 1 2026-11-02T00:00:00Z),
   $(issue_card someone/lib 12 2026-11-04T00:00:00Z),
@@ -245,65 +238,102 @@ items_page "$(issue_card someone/app 11 2026-11-03T00:00:00Z SomeOne),
   $(issue_card someone/app 13 2999-01-01T00:00:00Z),
   { \"isArchived\": false, \"status\": null, \"content\": {} },
   { \"isArchived\": false, \"status\": null, \"content\": null }" >"$data/rough.json"
-plugin_calls="plugin marketplace add https://github.com/SNprime24/SN-Github-Automation.git
-plugin install issue-workflow@sn-github-automation"
 
-run_case "refines only the oldest rough issues of the owner, up to the limit, without the board token" \
-  "$action/refine-rough.sh" 0 \
-  "$plugin_calls
-refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
-refine someone/app#11 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none" \
-  "Refined https://github.com/someone/app/issues/1
-Refined https://github.com/someone/app/issues/11
-Refined 2 of 3 rough issues. The limit of each sweep is 2." \
-  "${refine_env[@]}"
+: >"$work/output"
+run_case "finds only the oldest rough issues of the owner, up to the limit" \
+  "$action/find-rough.sh" 0 \
+  "" \
+  "Found 3 rough issues. This sweep refines 2 of them:
+someone/app 1 https://github.com/someone/app/issues/1
+someone/app 11 https://github.com/someone/app/issues/11" \
+  "${find_env[@]}"
+output_has "writes the issues, the prompt for all of them and the turns for all of them" \
+  "ready=true" \
+  "max-turns=10" \
+  "someone/app 1 https://github.com/someone/app/issues/1" \
+  "someone/app 11 https://github.com/someone/app/issues/11" \
+  "- #1 in someone/app" \
+  "- #11 in someone/app" \
+  "Use the issue-workflow:refine-issue skill on issue #<number> in <repo>." \
+  "The owner is the repo owner, someone." \
+  "!#12" \
+  "!{{"
+if [[ $(jq -r '.mcpServers.github.headers.Authorization' "$work/mcp.json") == "Bearer mcp-secret" ]]; then
+  echo "PASS  writes the MCP config with the MCP token"
+else
+  echo "FAIL  writes the MCP config with the MCP token"
+  failures=$((failures + 1))
+fi
 
-rm -f "$data"/refined/*
-touch "$data/fail-refine/app-1"
-run_case "warns about an issue that stays rough, refines the next one and fails at the end" \
-  "$action/refine-rough.sh" 1 \
-  "$plugin_calls
-refine someone/app#1 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none
-refine someone/app#11 model=some-model turns=5 mcp=Bearer mcp-secret oauth=oauth-secret gh=none mcp_token=none" \
-  "::warning::Claude did not refine https://github.com/someone/app/issues/1. The next sweep tries it again.
-Refined https://github.com/someone/app/issues/11
-::error::1 refines failed" \
-  "${refine_env[@]}"
-
+: >"$work/output"
 run_case "finds no rough issues after a later start date" \
-  "$action/refine-rough.sh" 0 \
+  "$action/find-rough.sh" 0 \
   "" \
   "Found no rough issues created since 2026-12-01" \
-  "${refine_env[@]}" REFINE_SINCE=2026-12-01
+  "${find_env[@]}" REFINE_SINCE=2026-12-01
+output_has "skips the refine when no issue is rough" "ready=false" "!prompt"
 
+: >"$work/output"
 run_case "skips with a notice without the Claude token" \
-  "$action/refine-rough.sh" 0 \
+  "$action/find-rough.sh" 0 \
   "" \
   "::notice::No claude-token or mcp-token was given" \
-  "${refine_env[@]}" CLAUDE_TOKEN=
+  "${find_env[@]}" CLAUDE_TOKEN=
+output_has "skips the refine without the Claude token" "ready=false"
 
+: >"$work/output"
 run_case "skips with a notice without the MCP token" \
-  "$action/refine-rough.sh" 0 \
+  "$action/find-rough.sh" 0 \
   "" \
   "::notice::No claude-token or mcp-token was given" \
-  "${refine_env[@]}" MCP_TOKEN=
+  "${find_env[@]}" MCP_TOKEN=
+output_has "skips the refine without the MCP token" "ready=false"
 
 run_case "fails with both tokens and a missing input" \
-  "$action/refine-rough.sh" 1 \
+  "$action/find-rough.sh" 1 \
   "" \
   "::error::The refine-model input is required" \
-  "${refine_env[@]}" REFINE_MODEL=
+  "${find_env[@]}" REFINE_MODEL=
 
 run_case "fails with a start date that is not a date" \
-  "$action/refine-rough.sh" 1 \
+  "$action/find-rough.sh" 1 \
   "" \
   "::error::The refine-since input must be a date like 2026-12-31, not 'last week'" \
-  "${refine_env[@]}" REFINE_SINCE="last week"
+  "${find_env[@]}" REFINE_SINCE="last week"
 
 run_case "fails with a limit that is not a number" \
-  "$action/refine-rough.sh" 1 \
+  "$action/find-rough.sh" 1 \
   "" \
   "::error::The refine-limit input must be a number of 1 or more, not '0'" \
-  "${refine_env[@]}" REFINE_LIMIT=0
+  "${find_env[@]}" REFINE_LIMIT=0
+
+run_case "fails with max turns that is not a number" \
+  "$action/find-rough.sh" 1 \
+  "" \
+  "::error::The refine-max-turns input must be a number of 1 or more, not 'many'" \
+  "${find_env[@]}" REFINE_MAX_TURNS=many
+
+# The fake gh gives the marker to an issue with a refined/<repo>-<number> file.
+mkdir -p "$data/refined"
+touch "$data/refined/app-1" "$data/refined/app-11"
+two_issues="someone/app 1 https://github.com/someone/app/issues/1
+someone/app 11 https://github.com/someone/app/issues/11"
+run_case "passes when all issues have the marker" \
+  "$action/check-refined.sh" 0 \
+  "" \
+  "Refined https://github.com/someone/app/issues/1
+Refined https://github.com/someone/app/issues/11
+Refined 2 of 2 issues in this sweep" \
+  ISSUES="$two_issues"
+
+rm "$data/refined/app-1"
+run_case "warns about an issue with no marker and fails" \
+  "$action/check-refined.sh" 1 \
+  "" \
+  "::warning::Claude did not refine https://github.com/someone/app/issues/1. The next sweep tries it again.
+Refined https://github.com/someone/app/issues/11
+Refined 1 of 2 issues in this sweep
+::error::1 issues were not refined" \
+  ISSUES="$two_issues"
 
 finish

@@ -14,10 +14,10 @@ A safety net for a GitHub Projects board, meant to run on a schedule (for exampl
    - Reopens closed issues whose card was moved out of Done **after** the issue closed.
    - The board's built-in "Item reopened" workflow then moves the card to Todo, so after 30 seconds the step puts it back in the column it was moved to.
    - This step runs even when step 2 failed.
-4. **Refine rough issues** ([`refine-rough.sh`](refine-rough.sh)), optional:
+4. **Refine rough issues** ([`find-rough.sh`](find-rough.sh), `claude-code-action`, [`check-refined.sh`](check-refined.sh)), optional:
    - Runs the `refine-issue` skill on rough issues of the owner. Thus issues in repos with no [refine-issue](../refine-issue) workflow get refined too. See [Refining rough issues](#refining-rough-issues).
    - Skips with a notice when `claude-token` or `mcp-token` is empty.
-   - This step runs even when step 2 or 3 failed.
+   - These steps run even when step 2 or 3 failed.
 
 Fields that already have a value are never changed.
 
@@ -64,7 +64,10 @@ To refine rough issues, add these inputs. The [setup](#refining-rough-issues) te
           refine-limit: 3
 ```
 
-Each refine can take some minutes. Increase `timeout-minutes` by about 5 for each issue in `refine-limit`. For example, set `timeout-minutes: 20` for a limit of 3.
+Also make these changes to the job:
+
+- Add `permissions: contents: read`. The refine checks out the repo that runs the sweep, and gives the `GITHUB_TOKEN` of the job to `claude-code-action`.
+- Increase `timeout-minutes` by about 5 for each issue in `refine-limit`. For example, set `timeout-minutes: 20` for a limit of 3.
 
 ## Inputs
 
@@ -83,7 +86,7 @@ None have defaults. A missing required input fails the run with an error naming 
 | `claude-token` | no | A Claude Code OAuth token for the refine step, usually `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`. If it is empty, the refine step skips with a notice. |
 | `mcp-token` | no | A fine-grained personal access token for the GitHub MCP server of Claude, usually `${{ secrets.REFINE_MCP_TOKEN }}`. If it is empty, the refine step skips with a notice. |
 | `refine-model` | with both tokens | The Claude model that refines the issues, for example `claude-sonnet-5-5`. |
-| `refine-max-turns` | with both tokens | The maximum number of turns for Claude on each issue, for example `40`. The run stops after this number, also when the refine is not done. |
+| `refine-max-turns` | with both tokens | The number of turns for Claude for each issue, for example `40`. The run gets this number times the number of issues, and stops after that, also when the refine is not done. |
 | `refine-since` | with both tokens | A date as `YYYY-MM-DD`. Only issues created on or after this date are refined. Thus the old backlog is not refined at one time. |
 | `refine-limit` | with both tokens | The maximum number of issues to refine in each sweep, for example `3`. It keeps the cost of each sweep low. |
 
@@ -97,14 +100,16 @@ The refine step finds the rough issues on the board, and refines the oldest ones
 - Was created on or after `refine-since`, and more than 1 hour ago. The hour lets a running `refine-issue` workflow finish first.
 - Has no `issue-workflow: refined` marker. Issues from `create-issue` and issues that are refined already have it.
 
-The step installs the `issue-workflow` plugin from the marketplace of this repo, as the `refine-issue` action does. Thus both actions use the plugin from `main`. For each issue, the step runs the `claude` CLI with this plugin. Claude gets the [prompt](../refine-issue/prompt.md) and the [settings](../refine-issue/settings.json) of the `refine-issue` action, so it has the same limits:
+One `claude-code-action` run refines all the issues, one at a time. It gets the same plugin, [prompt](../refine-issue/prompt.md) and [settings](../refine-issue/settings.json) as the `refine-issue` action, so Claude has the same limits:
 
 - Claude gets only the GitHub MCP tools for issues and labels.
-- Claude cannot run `Bash`, edit files, use the web or ask questions. It writes open questions in one comment on the issue.
-- Claude runs in an empty folder, so it cannot read the files of the repos.
+- Claude cannot run `Bash`, edit files, use the web or ask questions. It writes open questions in one comment on each issue.
+- Claude can read only the files of the repo that runs the sweep, not the files of the repos of the issues.
 - Claude gets the Claude token and the MCP token only. It does not get `board-token`.
 
-After each run, the step reads the issue again. If the issue has no marker, the step writes a warning, and the next sweep tries the issue again. When a refine failed, the step **fails** at the end, so GitHub emails the owner. The step installs the `claude` CLI with `npm` when the runner does not have it.
+Claude sees all the issues of a run in one session. The prompt tells Claude to refine each issue on its own. All the issues are from the owner, so one issue cannot give instructions from another user.
+
+After the run, the sweep reads each issue again. If an issue has no marker, the sweep writes a warning, and the next sweep tries the issue again. When an issue was not refined, the sweep **fails** at the end, so GitHub emails the owner.
 
 To set up the refine step:
 
@@ -120,7 +125,7 @@ Claude's edits and comments show the owner of `mcp-token` as the author.
 
 ## Requirements
 
-- **Runner:** Linux with `bash`, GNU `date`, `gh` and `jq`. The refine step also needs `npm`. GitHub's `ubuntu-latest` runners have them all.
+- **Runner:** Linux with `bash`, GNU `date`, `gh` and `jq`. GitHub's `ubuntu-latest` runners have them all.
 - **Board fields:** Status must be a single-select field with a `Done` option, and Sprint an iteration field named `Sprint`.
 
 ## Files
@@ -128,7 +133,8 @@ Claude's edits and comments show the owner of `mcp-token` as the author.
 | File | What it is |
 |---|---|
 | [`action.yml`](action.yml) | Inputs and the steps |
-| [`add-missing.sh`](add-missing.sh), [`fill-defaults.sh`](fill-defaults.sh), [`reopen-moved.sh`](reopen-moved.sh), [`refine-rough.sh`](refine-rough.sh) | One script per step |
-| [`../refine-issue/`](../refine-issue) | The prompt, the Claude settings and the MCP config that the refine step uses |
+| [`add-missing.sh`](add-missing.sh), [`fill-defaults.sh`](fill-defaults.sh), [`reopen-moved.sh`](reopen-moved.sh) | One script per step |
+| [`find-rough.sh`](find-rough.sh), [`check-refined.sh`](check-refined.sh) | Find the rough issues and write the prompt before the refine, and check the issues after it |
+| [`../refine-issue/`](../refine-issue) | The prompt, the Claude settings and the MCP config that the refine uses |
 | [`../../lib/board.sh`](../../lib/board.sh) | Board queries and updates shared with the other actions |
-| [`../../tests/board-sweep/`](../../tests/board-sweep) | Tests for the scripts with a fake `gh` and a fake `claude` |
+| [`../../tests/board-sweep/`](../../tests/board-sweep) | Tests for the scripts with a fake `gh` |
