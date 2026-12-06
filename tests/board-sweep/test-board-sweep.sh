@@ -7,13 +7,15 @@ action="$here/../../actions/board-sweep"
 # shellcheck source=tests/lib/harness.sh
 source "$here/../lib/harness.sh"
 
-# A board with the given Sprint iterations and completed iterations; {} stands for a text field, as the API returns it
+# A board with the given Sprint iterations and completed iterations
 board() {
   cat <<EOF
 { "data": { "user": { "projectV2": {
   "id": "PROJ",
   "fields": { "nodes": [
-    {},
+    { "id": "F_DEADLINE", "name": "Deadline", "dataType": "TEXT" },
+    { "id": "F_START", "name": "Start date", "dataType": "DATE" },
+    { "id": "F_DUE", "name": "Due date", "dataType": "DATE" },
     { "id": "F_PRIO", "name": "Priority", "options": [
       { "id": "O_HIGH", "name": "High" }, { "id": "O_NORMAL", "name": "Normal" } ] },
     { "id": "F_SIZE", "name": "Size", "options": [
@@ -252,5 +254,90 @@ Left closed: https://github.com/someone/app/issues/6 is in 'Todo'
 Reopened https://github.com/someone/app/issues/8 (card is in 'no status')
 Reopened 2 issues" \
   REOPEN_SETTLE_SECONDS=0
+
+### fill-dates.sh
+
+# NUMBER STATUS STATE START DUE [CLOSED_AT] [ARCHIVED]: an issue card; START and DUE are - when empty
+date_card() {
+  local start=null due=null
+  [[ $4 != - ]] && start="{ \"date\": \"$4\" }"
+  [[ $5 != - ]] && due="{ \"date\": \"$5\" }"
+  echo "{ \"id\": \"ITEM_$1\", \"isArchived\": ${7:-false},
+    \"content\": { \"id\": \"ISSUE_$1\", \"url\": \"https://github.com/someone/app/issues/$1\",
+      \"state\": \"$3\", \"closedAt\": ${6:-null} },
+    \"status\": { \"name\": \"$2\" }, \"start\": $start, \"due\": $due }"
+}
+
+# DATE PREVIOUS STATUS [PROJECT]: one move of the card
+move() {
+  echo "{ \"createdAt\": \"$1\", \"previousStatus\": \"$2\", \"status\": \"$3\", \"project\": { \"id\": \"${4:-PROJ}\" } }"
+}
+
+closed='"2999-01-09T19:00:00Z"'
+date_env=(SPRINT_TZ=Asia/Kolkata START_DATE_FIELD="Start date" DUE_DATE_FIELD="Due date")
+
+reset_data
+board "$two_upcoming" >"$data/project.json"
+items_page "$(date_card 1 'In progress' OPEN - -),
+  $(date_card 2 Done CLOSED - - "$closed"),
+  $(date_card 3 Done CLOSED 2999-01-01 - "$closed"),
+  $(date_card 4 Done CLOSED 2999-01-01 2999-01-02 "$closed"),
+  $(date_card 5 Done CLOSED - - "$closed"),
+  $(date_card 6 'In progress' OPEN - -),
+  $(date_card 7 Todo OPEN - -),
+  $(date_card 8 Backlog OPEN - -),
+  $(date_card 9 Done OPEN - -),
+  $(date_card 10 Done CLOSED - - "$closed" true),
+  { \"id\": \"ITEM_11\", \"isArchived\": false, \"content\": {}, \"status\": { \"name\": \"Done\" }, \"start\": null, \"due\": null },
+  $(date_card 12 Done CLOSED - - "$closed")" >"$data/dates.json"
+# 1: 20:00 UTC on 2 January is 3 January in Asia/Kolkata. The first move into work counts, not the later one.
+timeline 1 "$(move 2999-01-01T00:00:00Z Backlog Todo), $(move 2999-01-02T20:00:00Z Todo 'In progress'),
+  $(move 2999-01-04T00:00:00Z 'In progress' Todo), $(move 2999-01-05T00:00:00Z Todo 'In progress')"
+# 2: reopened and done again, so the last move into Done counts
+timeline 2 "$(move 2999-01-03T00:00:00Z Backlog 'In progress'), $(move 2999-01-06T00:00:00Z 'In progress' Done),
+  $(move 2999-01-07T00:00:00Z Done Todo), $(move 2999-01-08T00:00:00Z Todo Done)"
+timeline 3 "$(move 2999-01-04T00:00:00Z Todo Done)"
+# 5 has no status change: it uses the day the issue closed (2999-01-10 in Asia/Kolkata). 6 and 9 have none either.
+# 12: the moves are on another board, so it uses the close day too
+timeline 12 "$(move 2999-01-03T00:00:00Z Todo Done OTHER)"
+run_case "fills empty dates from the first move into work and the last move into Done, else from the close day" \
+  "$action/fill-dates.sh" 0 \
+  "set project=PROJ item=ITEM_1 field=F_START date=2999-01-03
+set project=PROJ item=ITEM_2 field=F_START date=2999-01-03
+set project=PROJ item=ITEM_2 field=F_DUE date=2999-01-08
+set project=PROJ item=ITEM_3 field=F_DUE date=2999-01-04
+set project=PROJ item=ITEM_5 field=F_START date=2999-01-10
+set project=PROJ item=ITEM_5 field=F_DUE date=2999-01-10
+set project=PROJ item=ITEM_12 field=F_START date=2999-01-10
+set project=PROJ item=ITEM_12 field=F_DUE date=2999-01-10" \
+  "Set the Start date of https://github.com/someone/app/issues/1 to 2999-01-03
+Set the Due date of https://github.com/someone/app/issues/2 to 2999-01-08
+Left the Start date of https://github.com/someone/app/issues/6 empty: its timeline has no move out of Backlog or Todo
+Left the Start date of https://github.com/someone/app/issues/9 empty
+Left the Due date of https://github.com/someone/app/issues/9 empty: its timeline has no move to Done and the issue is open
+Filled 4 Start dates and 4 Due dates" \
+  "${date_env[@]}"
+
+run_case "fills only the Due date when only due-date-field is set" \
+  "$action/fill-dates.sh" 0 \
+  "set project=PROJ item=ITEM_2 field=F_DUE date=2999-01-08
+set project=PROJ item=ITEM_3 field=F_DUE date=2999-01-04
+set project=PROJ item=ITEM_5 field=F_DUE date=2999-01-10
+set project=PROJ item=ITEM_12 field=F_DUE date=2999-01-10" \
+  "Filled 0 Start dates and 4 Due dates" \
+  "${date_env[@]}" START_DATE_FIELD=
+
+run_case "warns and fills nothing when a name is not a date field on the board" \
+  "$action/fill-dates.sh" 0 \
+  "" \
+  "::warning::The board has no date field named 'Deadline', so it stays empty
+::warning::The board has no date field named 'Finish', so it stays empty" \
+  "${date_env[@]}" START_DATE_FIELD=Deadline DUE_DATE_FIELD=Finish
+
+run_case "does nothing when no date field is named" \
+  "$action/fill-dates.sh" 0 \
+  "" \
+  "start-date-field and due-date-field are empty, so no dates are filled" \
+  SPRINT_TZ=UTC
 
 finish

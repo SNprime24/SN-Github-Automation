@@ -1,8 +1,8 @@
 name: Board sweep
 description: >-
   Scheduled safety net for a GitHub Projects board: adds missing issues, sets the Sprint of cards
-  moved out of Backlog, fills empty fields and recent Sprints, checks sprints are left, and reopens
-  issues moved out of Done.
+  moved out of Backlog, fills empty fields and recent Sprints, checks sprints are left, reopens
+  issues moved out of Done, and can fill empty Start and Due dates.
 
 inputs:
   board-token:
@@ -22,8 +22,8 @@ inputs:
     required: true
   sprint-tz:
     description: >-
-      Timezone for "today" and for the day a card left Backlog. The next sprint is the first Sprint
-      iteration that starts after today.
+      Timezone for "today" and for the day of a card's status change. The next sprint is the first
+      Sprint iteration that starts after today.
     required: true
   sprint-fill-days:
     description: >-
@@ -33,6 +33,16 @@ inputs:
   sprint-length-days:
     description: Expected sprint length in days. Upcoming sprints of another length get a warning.
     required: true
+  start-date-field:
+    description: >-
+      Name of the board's date field for the day work started, for example `Start date`. Empty for none:
+      then Start dates are not filled.
+    required: false
+  due-date-field:
+    description: >-
+      Name of the board's date field for the day work finished, for example `Due date`. Empty for none:
+      then Due dates are not filled.
+    required: false
 
 runs:
   using: composite
@@ -93,3 +103,18 @@ runs:
         OWNER: ${{ inputs.owner }}
         PROJECT_NUMBER: ${{ inputs.project-number }}
       run: bash "$GITHUB_ACTION_PATH/reopen-moved.sh"
+
+    # Runs even when an earlier step failed, and only when the caller names a date field.
+    - name: Fill empty Start date and Due date
+      if: >-
+        ${{ !cancelled() && steps.check.outcome == 'success'
+        && (inputs.start-date-field != '' || inputs.due-date-field != '') }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.board-token }}
+        OWNER: ${{ inputs.owner }}
+        PROJECT_NUMBER: ${{ inputs.project-number }}
+        SPRINT_TZ: ${{ inputs.sprint-tz }}
+        START_DATE_FIELD: ${{ inputs.start-date-field }}
+        DUE_DATE_FIELD: ${{ inputs.due-date-field }}
+      run: bash "$GITHUB_ACTION_PATH/fill-dates.sh"

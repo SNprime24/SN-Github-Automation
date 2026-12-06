@@ -34,16 +34,8 @@ closed_not_done_filter='
 
 # ISSUE_ID CLOSED_AT -> how often its card on this board left Done after the issue closed
 moves_out_of_done() {
-  gh api graphql -f query='
-    query($id: ID!) {
-      node(id: $id) { ... on Issue {
-        timelineItems(last: 50, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
-          ... on ProjectV2ItemStatusChangedEvent { createdAt previousStatus project { id } }
-        } }
-      } }
-    }' -f id="$1" --jq '.data.node.timelineItems.nodes' \
-    | jq --arg project "$project_id" --arg closed "$2" \
-      '[.[] | select(.project.id == $project and .previousStatus == "Done" and .createdAt > $closed)] | length'
+  board_status_changes "$1" "$project_id" \
+    | jq --arg closed "$2" '[.[] | select(.previousStatus == "Done" and .createdAt > $closed)] | length'
 }
 
 reopen_issue() {
