@@ -2,13 +2,14 @@
 # Project board helpers shared by the action scripts; they need gh, jq and GH_TOKEN.
 # shellcheck disable=SC2016 # the $names inside the queries are GraphQL variables
 
-# OWNER NUMBER -> the project as JSON, with its single-select and iteration fields
+# OWNER NUMBER -> the project as JSON, with its single-select, iteration and plain (for example date) fields
 board_project() {
   gh api graphql -f query='
     query($login: String!, $number: Int!) {
       user(login: $login) { projectV2(number: $number) {
         id
         fields(first: 50) { nodes {
+          ... on ProjectV2Field { id name dataType }
           ... on ProjectV2SingleSelectField { id name options { id name } }
           ... on ProjectV2IterationField { id name configuration {
             iterations { id title startDate duration }
@@ -47,6 +48,19 @@ board_sprint_on() {
     | .[0] // empty' <<<"$1"
 }
 
+# ISSUE_ID PROJECT_ID -> the status changes of the issue's card on that board, as a JSON array, oldest first
+board_status_changes() {
+  gh api graphql -f query='
+    query($id: ID!) {
+      node(id: $id) { ... on Issue {
+        timelineItems(last: 100, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
+          ... on ProjectV2ItemStatusChangedEvent { createdAt previousStatus status project { id } }
+        } }
+      } }
+    }' -f id="$1" --jq '.data.node.timelineItems.nodes' \
+    | jq -c --arg project "$2" '[.[] | select(.project.id == $project)]'
+}
+
 # ITEM_ID -> the names of the card's set fields, comma-separated
 board_filled_fields() {
   gh api graphql -f query='
@@ -81,6 +95,15 @@ board_set_iteration() {
       updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
         value: {iterationId: $iteration}}) { projectV2Item { id } }
     }' -f project="$1" -f item="$2" -f field="$3" -f iteration="$4" --silent
+}
+
+# PROJECT_ID ITEM_ID FIELD_ID DAY (YYYY-MM-DD)
+board_set_date() {
+  gh api graphql -f query='
+    mutation($project: ID!, $item: ID!, $field: ID!, $date: Date!) {
+      updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
+        value: {date: $date}}) { projectV2Item { id } }
+    }' -f project="$1" -f item="$2" -f field="$3" -f date="$4" --silent
 }
 
 # PROJECT_JSON DEFAULTS -> resolved_defaults holds "name field_id option_id" for each Field=Option the board has

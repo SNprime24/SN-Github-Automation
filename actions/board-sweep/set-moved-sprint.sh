@@ -41,16 +41,8 @@ cards_filter='
 
 # ISSUE_ID -> when its card on this board last moved out of Backlog, or nothing
 last_move_out_of_backlog() {
-  gh api graphql -f query='
-    query($id: ID!) {
-      node(id: $id) { ... on Issue {
-        timelineItems(last: 50, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
-          ... on ProjectV2ItemStatusChangedEvent { createdAt previousStatus project { id } }
-        } }
-      } }
-    }' -f id="$1" --jq '.data.node.timelineItems.nodes' \
-    | jq -r --arg project "$project_id" \
-      '[.[] | select(.project.id == $project and .previousStatus == "Backlog") | .createdAt] | max // empty'
+  board_status_changes "$1" "$project_id" \
+    | jq -r '[.[] | select(.previousStatus == "Backlog") | .createdAt] | max // empty'
 }
 
 cards=$(gh api graphql --paginate -f query="$cards_query" -f login="$OWNER" -F number="$PROJECT_NUMBER" \
