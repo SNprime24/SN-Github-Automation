@@ -7,7 +7,7 @@ action="$here/../../actions/board-sweep"
 # shellcheck source=tests/lib/harness.sh
 source "$here/../lib/harness.sh"
 
-# A board with the given Sprint iterations; {} stands for a text field, as the API returns it
+# A board with the given Sprint iterations and completed iterations; {} stands for a text field, as the API returns it
 board() {
   cat <<EOF
 { "data": { "user": { "projectV2": {
@@ -21,7 +21,7 @@ board() {
     { "id": "F_STATUS", "name": "Status", "options": [
       { "id": "O_BACKLOG", "name": "Backlog" }, { "id": "O_TODO", "name": "Todo" },
       { "id": "O_PROG", "name": "In progress" }, { "id": "O_DONE", "name": "Done" } ] },
-    { "id": "F_SPRINT", "name": "Sprint", "configuration": { "iterations": $1 } }
+    { "id": "F_SPRINT", "name": "Sprint", "configuration": { "iterations": $1, "completedIterations": ${2:-[]} } }
   ] }
 } } } }
 EOF
@@ -130,6 +130,80 @@ set project=PROJ item=A field=F_SIZE option=O_M
 set project=PROJ item=A field=F_STATUS option=O_BACKLOG" \
   "::error::No sprint starts after" \
   "${fill_env[@]}"
+
+### set-moved-sprint.sh
+
+# NUMBER STATUS SPRINT_ID SPRINT_TITLE SPRINT_CHANGED [ARCHIVED] [CARD_CHANGED]: an issue card; SPRINT_ID - for no Sprint.
+# Cards changed in 2999 count as recent, ones changed in 2000 don't.
+moved_card() {
+  local sprint=null
+  if [[ $3 != - ]]; then
+    sprint="{ \"iterationId\": \"$3\", \"title\": \"$4\", \"createdAt\": \"2998-01-01T00:00:00Z\", \"updatedAt\": \"$5\" }"
+  fi
+  echo "{ \"id\": \"ITEM_$1\", \"isArchived\": ${6:-false}, \"updatedAt\": \"${7:-2999-01-20T00:00:00Z}\",
+    \"content\": { \"id\": \"ISSUE_$1\", \"url\": \"https://github.com/someone/app/issues/$1\" },
+    \"status\": { \"name\": \"$2\" }, \"sprint\": $sprint }"
+}
+
+# DATE PREVIOUS_STATUS [PROJECT]: one status change of the card
+status_event() {
+  echo "{ \"createdAt\": \"$1\", \"previousStatus\": \"$2\", \"project\": { \"id\": \"${3:-PROJ}\" } }"
+}
+
+# NUMBER EVENTS: the status changes of issue NUMBER
+timeline() {
+  echo "{ \"data\": { \"node\": { \"timelineItems\": { \"nodes\": [ $2 ] } } } }" >"$data/timeline/ISSUE_$1.json"
+}
+
+old_sprint='2998-01-01T00:00:00Z'
+left_backlog=$(status_event 2999-01-03T00:00:00Z Backlog)
+completed='[ { "id": "I_ZERO", "title": "Sprint 0", "startDate": "2998-12-18", "duration": 14 } ]'
+
+reset_data
+board "$two_upcoming" "$completed" >"$data/project.json"
+items_page "$(moved_card 1 Todo I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 2 'In progress' I_LATER 'Sprint 3' 2999-01-05T00:00:00Z),
+  $(moved_card 3 Done -),
+  $(moved_card 4 Backlog I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 5 Todo I_NEXT 'Sprint 2' "$old_sprint"),
+  $(moved_card 6 Todo I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 7 Todo I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 8 Todo I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 9 Todo I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 10 Todo I_LATER 'Sprint 3' "$old_sprint"),
+  $(moved_card 11 Todo I_LATER 'Sprint 3' "$old_sprint" false 2000-01-05T00:00:00Z),
+  $(moved_card 12 Todo I_LATER 'Sprint 3' "$old_sprint" true),
+  { \"id\": \"ITEM_13\", \"isArchived\": false, \"updatedAt\": \"2999-01-20T00:00:00Z\", \"content\": {},
+    \"status\": { \"name\": \"Todo\" }, \"sprint\": null },
+  { \"id\": \"ITEM_14\", \"isArchived\": false, \"updatedAt\": \"2999-01-20T00:00:00Z\",
+    \"content\": { \"id\": \"ISSUE_14\", \"url\": \"https://github.com/someone/app/issues/14\" },
+    \"status\": null, \"sprint\": null }" >"$data/moved.json"
+# 1: an earlier move out of Backlog, back in, then the move that counts
+timeline 1 "$(status_event 2998-06-01T00:00:00Z Backlog), $(status_event 2998-06-02T00:00:00Z Todo), $left_backlog"
+timeline 2 "$left_backlog"
+# 3: 20:00 UTC on 14 January is 15 January in Asia/Kolkata, the first day of Sprint 3
+timeline 3 "$(status_event 2999-01-14T20:00:00Z Backlog)"
+# 4: the rollover moved it back into Backlog
+timeline 4 "$left_backlog, $(status_event 2999-01-15T00:00:00Z Todo)"
+timeline 5 "$left_backlog"
+timeline 6 "$(status_event 2999-01-03T00:00:00Z Todo)"
+timeline 7 "$(status_event 2999-01-03T00:00:00Z Backlog OTHER)"
+timeline 8 "$(status_event 2998-12-20T00:00:00Z Backlog)"
+timeline 9 "$(status_event 3000-06-01T00:00:00Z Backlog)"
+timeline 10 "$(status_event 2000-01-05T00:00:00Z Backlog)"
+for n in 11 12 14; do timeline "$n" "$left_backlog"; done
+run_case "sets the sprint of the day of the move, once, only on cards that recently left Backlog" \
+  "$action/set-moved-sprint.sh" 0 \
+  "set project=PROJ item=ITEM_1 field=F_SPRINT iteration=I_NEXT
+set project=PROJ item=ITEM_3 field=F_SPRINT iteration=I_LATER
+set project=PROJ item=ITEM_8 field=F_SPRINT iteration=I_ZERO" \
+  "Set https://github.com/someone/app/issues/1 to Sprint 2 (was Sprint 3): it left Backlog on 2999-01-03 and is in Todo
+Left https://github.com/someone/app/issues/2 in Sprint 3: its Sprint changed after it left Backlog
+Set https://github.com/someone/app/issues/3 to Sprint 3 (was no sprint): it left Backlog on 2999-01-15 and is in Done
+Set https://github.com/someone/app/issues/8 to Sprint 0 (was Sprint 3): it left Backlog on 2998-12-20 and is in Todo
+::warning::No sprint ran on 3000-06-01, when https://github.com/someone/app/issues/9 left Backlog, so its Sprint stays Sprint 3
+Set the Sprint on 3 cards that left Backlog" \
+  SPRINT_TZ=Asia/Kolkata SPRINT_FILL_DAYS=3
 
 ### reopen-moved.sh
 

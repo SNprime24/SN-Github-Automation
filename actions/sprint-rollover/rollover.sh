@@ -9,13 +9,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/board.sh"
 today=${AS_OF:-$(TZ="$SPRINT_TZ" date +%F)}
 project=$(board_project "$OWNER" "$PROJECT_NUMBER")
 
-# The sprint that today falls in: started on or before today, and its duration in days hasn't passed
-current_sprint=$(jq -c --arg today "$today" '
-  ($today + "T00:00:00Z" | fromdate) as $now
-  | [.fields.nodes[] | select(.name == "Sprint") | .configuration.iterations[]
-     | (.startDate + "T00:00:00Z" | fromdate) as $start
-     | select($start <= $now and $now < $start + .duration * 86400)]
-  | .[0] // empty' <<<"$project")
+current_sprint=$(board_sprint_on "$project" "$today")
 if [[ -z $current_sprint ]]; then
   echo "::error::No sprint is running on $today, so nothing was rolled over. Add a sprint in the project's Sprint settings, then run this workflow by hand."
   exit 1

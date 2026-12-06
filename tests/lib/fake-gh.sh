@@ -65,6 +65,7 @@ if [[ $command == "api graphql" ]]; then
     *viewerCanReopen*) response=$(<"$dir/closed.json") ;;
     *DraftIssue*) response=$(<"$dir/cards.json") ;;
     *fieldValues*) response=$(<"$dir/items.json") ;;
+    *iterationId*) response=$(<"$dir/moved.json") ;;
     *'fields(first:'*) response=$(<"$dir/project.json") ;;
     *)
       echo "fake gh: unknown query: $query" >&2

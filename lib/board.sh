@@ -10,7 +10,10 @@ board_project() {
         id
         fields(first: 50) { nodes {
           ... on ProjectV2SingleSelectField { id name options { id name } }
-          ... on ProjectV2IterationField { id name configuration { iterations { id title startDate duration } } }
+          ... on ProjectV2IterationField { id name configuration {
+            iterations { id title startDate duration }
+            completedIterations { id title startDate duration }
+          } }
         } }
       } }
     }' -f login="$1" -F number="$2" --jq '.data.user.projectV2'
@@ -31,6 +34,17 @@ board_upcoming_sprints() {
   jq -c --arg today "$2" '
     [.fields.nodes[] | select(.name == "Sprint") | .configuration.iterations[] | select(.startDate > $today)]
     | sort_by(.startDate)' <<<"$1"
+}
+
+# PROJECT_JSON DAY -> the Sprint iteration that runs on DAY (YYYY-MM-DD), completed or not, or nothing
+board_sprint_on() {
+  jq -c --arg day "$2" '
+    ($day + "T00:00:00Z" | fromdate) as $time
+    | [.fields.nodes[] | select(.name == "Sprint") | .configuration
+       | (.iterations + (.completedIterations // []))[]
+       | (.startDate + "T00:00:00Z" | fromdate) as $start
+       | select($start <= $time and $time < $start + .duration * 86400)]
+    | .[0] // empty' <<<"$1"
 }
 
 # ITEM_ID -> the names of the card's set fields, comma-separated
