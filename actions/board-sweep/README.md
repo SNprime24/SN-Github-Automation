@@ -1,21 +1,28 @@
 # board-sweep
 
-A safety net for a GitHub Projects board, meant to run on a schedule (for example twice a day). It catches whatever the [add-to-board](../add-to-board) action missed, and keeps the sprints in check. It runs three steps, in order:
+A safety net for a GitHub Projects board, meant to run on a schedule (for example twice a day). It catches whatever the [add-to-board](../add-to-board) action missed, and keeps the sprints in check. It runs four steps, in order:
 
 1. **Add missing issues** ([`add-missing.sh`](add-missing.sh)):
    - Adds every open issue in the owner's repos to the board, and open issues assigned to the owner in repos owned by others.
    - Leaves out forks, archived repos, repos with issues turned off, and the repos in `skip-repos`.
    - Adding an issue that's already on the board does nothing, so reruns are safe.
-2. **Fill empty fields** ([`fill-defaults.sh`](fill-defaults.sh)):
+2. **Set the Sprint of cards moved out of Backlog** ([`set-moved-sprint.sh`](set-moved-sprint.sh)):
+   - New cards get the next sprint. When a card moves out of Backlog into any other column, this step sets its Sprint to the sprint that ran on the day of the move, in `sprint-tz`. It replaces any value the card had.
+   - It reads each issue's status timeline, because a card move starts no workflow on a personal board. So the Sprint changes at the next sweep, not at the move.
+   - It does each move once. If the Sprint changed after the move, by hand or by an earlier sweep, the step leaves it.
+   - It looks only at moves in the last `sprint-fill-days` days, so it does not change moves from before this step existed.
+   - It does not change cards that are in Backlog now, for example cards that `sprint-rollover` moved back. Moves between other columns do not count.
+   - If no sprint ran on the day of the move, the Sprint stays as it is and the step logs a warning.
+3. **Fill empty fields** ([`fill-defaults.sh`](fill-defaults.sh)):
    - Fills each **empty** single-select field named in `defaults`, on every card that isn't archived. It skips the card of a deleted issue, because nobody can update it.
    - Gives an **empty** Sprint the next sprint, but only on cards added in the last `sprint-fill-days` days that aren't Done.
    - Warns about upcoming sprints that aren't `sprint-length-days` long and when only one is left. **Fails** when none is left, so GitHub emails the owner.
-3. **Reopen issues moved out of Done** ([`reopen-moved.sh`](reopen-moved.sh)):
+4. **Reopen issues moved out of Done** ([`reopen-moved.sh`](reopen-moved.sh)):
    - Reopens closed issues whose card was moved out of Done **after** the issue closed.
    - The board's built-in "Item reopened" workflow then moves the card to Todo, so after 30 seconds the step puts it back in the column it was moved to.
-   - This step runs even when step 2 failed.
+   - This step runs even when step 3 failed.
 
-Fields that already have a value are never changed.
+Fields that already have a value are never changed, except the Sprint of a card that left Backlog (step 2).
 
 ## Usage
 
@@ -60,8 +67,8 @@ None have defaults. A missing required input fails the run with an error naming 
 | `project-number` | yes | The board's number, from its URL: `https://github.com/users/<owner>/projects/<number>`. |
 | `skip-repos` | no | The owner's repos whose issues are kept off the board, separated by spaces. Empty for none. |
 | `defaults` | yes | `Field=Option` pairs for single-select fields, separated by spaces. Names must match the board exactly. |
-| `sprint-tz` | yes | Timezone used to decide what "today" is when picking the next sprint. |
-| `sprint-fill-days` | yes | Only cards added in the last this many days get a Sprint. More than 1, so a skipped run is caught up. |
+| `sprint-tz` | yes | Timezone used to decide what "today" is when picking the next sprint, and on which day a card left Backlog. |
+| `sprint-fill-days` | yes | Only cards added in the last this many days get a Sprint, and only moves out of Backlog in the last this many days get the sprint of the move. More than 1, so a skipped run is caught up. |
 | `sprint-length-days` | yes | Expected sprint length. Upcoming sprints of another length get a warning. |
 
 ## Requirements
@@ -74,6 +81,6 @@ None have defaults. A missing required input fails the run with an error naming 
 | File | What it is |
 |---|---|
 | [`action.yml`](action.yml) | Inputs and the steps |
-| [`add-missing.sh`](add-missing.sh), [`fill-defaults.sh`](fill-defaults.sh), [`reopen-moved.sh`](reopen-moved.sh) | One script per step |
+| [`add-missing.sh`](add-missing.sh), [`set-moved-sprint.sh`](set-moved-sprint.sh), [`fill-defaults.sh`](fill-defaults.sh), [`reopen-moved.sh`](reopen-moved.sh) | One script per step |
 | [`../../lib/board.sh`](../../lib/board.sh) | Board queries and updates shared with the other actions |
 | [`../../tests/board-sweep/`](../../tests/board-sweep) | Tests for the scripts with a fake `gh` |

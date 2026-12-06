@@ -1,7 +1,8 @@
 name: Board sweep
 description: >-
-  Scheduled safety net for a GitHub Projects board: adds missing issues, fills empty
-  fields and recent Sprints, checks sprints are left, and reopens issues moved out of Done.
+  Scheduled safety net for a GitHub Projects board: adds missing issues, sets the Sprint of cards
+  moved out of Backlog, fills empty fields and recent Sprints, checks sprints are left, and reopens
+  issues moved out of Done.
 
 inputs:
   board-token:
@@ -20,10 +21,14 @@ inputs:
     description: Space-separated `Field=Option` pairs for single-select fields. Only empty fields are filled.
     required: true
   sprint-tz:
-    description: Timezone for "today". The next sprint is the first Sprint iteration that starts after today.
+    description: >-
+      Timezone for "today" and for the day a card left Backlog. The next sprint is the first Sprint
+      iteration that starts after today.
     required: true
   sprint-fill-days:
-    description: Only cards added in the last this many days, and not Done, get the next sprint.
+    description: >-
+      Only cards added in the last this many days, and not Done, get the next sprint. Only moves out of
+      Backlog in the last this many days get the sprint of the move.
     required: true
   sprint-length-days:
     description: Expected sprint length in days. Upcoming sprints of another length get a warning.
@@ -55,6 +60,17 @@ runs:
         PROJECT_NUMBER: ${{ inputs.project-number }}
         SKIP_REPOS: ${{ inputs.skip-repos }}
       run: bash "$GITHUB_ACTION_PATH/add-missing.sh"
+
+    # Runs before the fill step, which would otherwise give an empty Sprint the next sprint first.
+    - name: Set the sprint of the move on cards moved out of Backlog
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.board-token }}
+        OWNER: ${{ inputs.owner }}
+        PROJECT_NUMBER: ${{ inputs.project-number }}
+        SPRINT_TZ: ${{ inputs.sprint-tz }}
+        SPRINT_FILL_DAYS: ${{ inputs.sprint-fill-days }}
+      run: bash "$GITHUB_ACTION_PATH/set-moved-sprint.sh"
 
     - name: Fill empty Priority, Size, Status and Sprint
       shell: bash
