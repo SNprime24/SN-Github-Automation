@@ -6,11 +6,13 @@ set -euo pipefail
 # shellcheck source=lib/board.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/board.sh"
 
-# The token's user is the actor of each board change and comment.
+# The user of each token is the actor of its changes. A GitHub App can't change a user's board.
 actor=$(gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login)
-echo "Runs as $actor"
-if [[ ${actor,,} == "${OWNER,,}" ]]; then
-  echo "::warning::board-token belongs to the owner ($OWNER), so the board changes and comments show $OWNER as the actor. Use the token of a bot account."
+echo "Board changes run as $actor"
+if [[ -n ${COMMENT_TOKEN:-} ]]; then
+  echo "Comments run as the user of comment-token"
+else
+  echo "Comments run as $actor, because comment-token is empty"
 fi
 
 today=${AS_OF:-$(TZ="$SPRINT_TZ" date +%F)}
@@ -75,7 +77,7 @@ cards_to_move_filter='
   | @tsv'
 
 comment_on_issue() {
-  gh api graphql -f query='
+  GH_TOKEN=${COMMENT_TOKEN:-$GH_TOKEN} gh api graphql -f query='
     mutation($issue: ID!, $body: String!) {
       addComment(input: {subjectId: $issue, body: $body}) { clientMutationId }
     }' -f issue="$1" -f body="$2" --silent

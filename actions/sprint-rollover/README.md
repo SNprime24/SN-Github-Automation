@@ -11,21 +11,25 @@ Each moved issue in the owner's own repos gets a "Rolled over from Sprint N" com
 
 The rollover changes only the Status and the Sprint of a card, and adds the comment. It does not change the author or the assignees of an issue.
 
-## Run it as a bot
+## Comment as a bot
 
-The user of `board-token` is the actor of each board change and comment. If you give your own token, the board and the issues show you as the actor. Thus give the token of a **bot account**. The log starts with `Runs as <login>`. If the token belongs to the owner, the run writes a warning but still moves the cards.
+The user of each token is the actor of its changes:
 
-A GitHub App can't do this. GitHub Apps can't change a board that a user owns, only one that an organization owns.
+- `board-token` makes the board changes. With your own token, the board shows you as the actor.
+- `comment-token` writes the comments. Give it a token of the GitHub App of `refine-rough-issues`, and the comments show `<app-name>[bot]` as the author. If `comment-token` is empty, `board-token` writes the comments.
 
-1. Sign out, or open a private browser window. Make a new GitHub account for the bot, for example `<your-login>-bot`. GitHub lets one person have one machine account next to their own account.
-2. On your board, open **⋯ → Settings → Manage access**. Invite the bot account with the **Write** role.
-3. For each **private** repo with issues on the board, open **Settings → Collaborators** and add the bot. The bot needs it to see the issues and comment on them. A collaborator on a user's repo can also push, so add only the repos on the board. Public repos need no invite.
-4. Sign in as the bot. Accept each invite.
-5. As the bot, make a **classic** personal access token with the `repo` and `project` scopes.
-6. In the repo that runs the workflow, add the token as the secret `ROLLOVER_BOT_TOKEN`. Give it to `board-token`, as in [Usage](#usage).
-7. Run the workflow by hand with **dry_run** on. Make sure the log starts with `Runs as <bot-login>` and has no warning.
+The App can't make the board changes, because a GitHub App can't change a board that a user owns. The log names the actors at the start: `Board changes run as <login>`, then the actor of the comments.
+
+To set it up:
+
+1. Make the GitHub App, and add `REFINE_APP_ID` and `REFINE_APP_PRIVATE_KEY`, as [Set up the tokens](../refine-rough-issues/README.md#set-up-the-tokens) of `refine-rough-issues` tells. If you have them already, use them again.
+2. Make sure the App is installed on all the repos with issues on the board. A comment on a repo without the App fails with a warning, and the card still moves.
+3. Add the `app-token` step and `comment-token` to the caller, as in [Usage](#usage).
+4. Run the workflow by hand with **dry_run** on. Make sure the log has `Comments run as the user of comment-token`.
 
 The comments now come from the bot, so GitHub notifies you of each comment.
+
+To also make the board changes as a bot, make a separate GitHub account for the bot. Add it to the board with the **Write** role, and give its classic token to `board-token`.
 
 ## When it acts
 
@@ -59,9 +63,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # A token of the GitHub App for the comments. It ends after 1 hour.
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.REFINE_APP_ID }}
+          private-key: ${{ secrets.REFINE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
       - uses: SNprime24/SN-Github-Automation/actions/sprint-rollover@v2
         with:
-          board-token: ${{ secrets.ROLLOVER_BOT_TOKEN }}
+          board-token: ${{ secrets.BOARD_TOKEN }}
+          comment-token: ${{ steps.app-token.outputs.token }}
           owner: your-login
           project-number: 1
           sprint-tz: UTC
@@ -77,7 +90,8 @@ None have defaults. A missing required input fails the run with an error naming 
 
 | Input | Required | What it is |
 |---|---|---|
-| `board-token` | yes | Classic personal access token of a bot account, with the `repo` and `project` scopes, usually `${{ secrets.ROLLOVER_BOT_TOKEN }}`. See [Run it as a bot](#run-it-as-a-bot). |
+| `board-token` | yes | Classic personal access token with the `repo` and `project` scopes, usually `${{ secrets.BOARD_TOKEN }}`. Its user is the actor of the board changes. |
+| `comment-token` | no | Token for the comments, usually the GitHub App token from the `app-token` step. Its user is the author of the comments. Empty to comment with `board-token`. See [Comment as a bot](#comment-as-a-bot). |
 | `owner` | yes | Login of the **user** that owns the board. |
 | `project-number` | yes | The board's number, from its URL: `https://github.com/users/<owner>/projects/<number>`. |
 | `sprint-tz` | yes | Timezone used to decide what "today" is. |

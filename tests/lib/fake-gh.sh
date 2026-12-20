@@ -52,6 +52,7 @@ if [[ $command == "api graphql" ]]; then
     *updateProjectV2ItemFieldValue*) log set && response='{}' ;;
     *reopenIssue*) log reopen && response='{}' ;;
     *addComment*)
+      vars=("token=${GH_TOKEN-}" "${vars[@]}")
       log comment
       if [[ -e $dir/fail-comment ]]; then
         echo "fake gh: comment failed" >&2
@@ -59,7 +60,7 @@ if [[ $command == "api graphql" ]]; then
       fi
       response='{}'
       ;;
-    *'viewer { login }'*) response=$(read_or "$dir/viewer.json" '{"data":{"viewer":{"login":"board-bot"}}}') ;;
+    *'viewer { login }'*) response=$(read_or "$dir/viewer.json" '{"data":{"viewer":{"login":"someone"}}}') ;;
     *'author { login }'*) response=$(<"$dir/rough.json") ;;
     *timelineItems*) response=$(read_or "$dir/timeline/$node_id.json" '{"data":{"node":{"timelineItems":{"nodes":[]}}}}') ;;
     *'on ProjectV2Item {'*) response=$(<"$dir/item.json") ;;
