@@ -59,7 +59,7 @@ The inputs have **no defaults**: each caller names its board, its default field 
 - [sprint-rollover](actions/sprint-rollover/README.md#usage), weekly on the weekday sprints start
 - [refine-rough-issues](actions/refine-rough-issues/README.md#usage), optional, for example as a second job after `board-sweep`
 
-They need the same `BOARD_TOKEN` secret as add-to-board, and unlike add-to-board they **fail** without it, so a missing secret gets noticed. Their other inputs have no defaults either.
+They need the same `BOARD_TOKEN` secret as add-to-board, and unlike add-to-board they **fail** without it, so a missing secret gets noticed. `sprint-rollover` must get the token of a bot account instead, so that its board changes and comments don't show you as the actor. See [Run it as a bot](actions/sprint-rollover/README.md#run-it-as-a-bot). Their other inputs have no defaults either.
 
 Their logs name repos and issue URLs, and run logs are kept in the repo that runs the workflow. To keep those private, put the callers in a **private** repo. The actions can still come from this public one.
 

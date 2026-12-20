@@ -6,6 +6,13 @@ set -euo pipefail
 # shellcheck source=lib/board.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/board.sh"
 
+# The token's user is the actor of each board change and comment.
+actor=$(gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login)
+echo "Runs as $actor"
+if [[ ${actor,,} == "${OWNER,,}" ]]; then
+  echo "::warning::board-token belongs to the owner ($OWNER), so the board changes and comments show $OWNER as the actor. Use the token of a bot account."
+fi
+
 today=${AS_OF:-$(TZ="$SPRINT_TZ" date +%F)}
 project=$(board_project "$OWNER" "$PROJECT_NUMBER")
 

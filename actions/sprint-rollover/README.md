@@ -9,6 +9,24 @@ Left alone: other columns, cards with no Sprint, cards in a future sprint, archi
 
 Each moved issue in the owner's own repos gets a "Rolled over from Sprint N" comment. Issues in other people's repos, pull requests and drafts are moved without one, because comments notify people. If a comment fails, the run warns and carries on.
 
+The rollover changes only the Status and the Sprint of a card, and adds the comment. It does not change the author or the assignees of an issue.
+
+## Run it as a bot
+
+The user of `board-token` is the actor of each board change and comment. If you give your own token, the board and the issues show you as the actor. Thus give the token of a **bot account**. The log starts with `Runs as <login>`. If the token belongs to the owner, the run writes a warning but still moves the cards.
+
+A GitHub App can't do this. GitHub Apps can't change a board that a user owns, only one that an organization owns.
+
+1. Sign out, or open a private browser window. Make a new GitHub account for the bot, for example `<your-login>-bot`. GitHub lets one person have one machine account next to their own account.
+2. On your board, open **⋯ → Settings → Manage access**. Invite the bot account with the **Write** role.
+3. For each **private** repo with issues on the board, open **Settings → Collaborators** and add the bot. The bot needs it to see the issues and comment on them. A collaborator on a user's repo can also push, so add only the repos on the board. Public repos need no invite.
+4. Sign in as the bot. Accept each invite.
+5. As the bot, make a **classic** personal access token with the `repo` and `project` scopes.
+6. In the repo that runs the workflow, add the token as the secret `ROLLOVER_BOT_TOKEN`. Give it to `board-token`, as in [Usage](#usage).
+7. Run the workflow by hand with **dry_run** on. Make sure the log starts with `Runs as <bot-login>` and has no warning.
+
+The comments now come from the bot, so GitHub notifies you of each comment.
+
 ## When it acts
 
 Cron can't count fortnights, so schedule it **weekly** on the weekday sprints start. A **scheduled** run does nothing unless a sprint starts today. Any other run, such as a manual one, skips that check, so it can catch up after a missed day.
@@ -43,7 +61,7 @@ jobs:
     steps:
       - uses: SNprime24/SN-Github-Automation/actions/sprint-rollover@v2
         with:
-          board-token: ${{ secrets.BOARD_TOKEN }}
+          board-token: ${{ secrets.ROLLOVER_BOT_TOKEN }}
           owner: your-login
           project-number: 1
           sprint-tz: UTC
@@ -59,7 +77,7 @@ None have defaults. A missing required input fails the run with an error naming 
 
 | Input | Required | What it is |
 |---|---|---|
-| `board-token` | yes | Classic personal access token with the `repo` and `project` scopes, usually `${{ secrets.BOARD_TOKEN }}`. |
+| `board-token` | yes | Classic personal access token of a bot account, with the `repo` and `project` scopes, usually `${{ secrets.ROLLOVER_BOT_TOKEN }}`. See [Run it as a bot](#run-it-as-a-bot). |
 | `owner` | yes | Login of the **user** that owns the board. |
 | `project-number` | yes | The board's number, from its URL: `https://github.com/users/<owner>/projects/<number>`. |
 | `sprint-tz` | yes | Timezone used to decide what "today" is. |

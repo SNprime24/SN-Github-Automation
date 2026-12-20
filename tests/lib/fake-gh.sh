@@ -59,6 +59,7 @@ if [[ $command == "api graphql" ]]; then
       fi
       response='{}'
       ;;
+    *'viewer { login }'*) response=$(read_or "$dir/viewer.json" '{"data":{"viewer":{"login":"board-bot"}}}') ;;
     *'author { login }'*) response=$(<"$dir/rough.json") ;;
     *timelineItems*) response=$(read_or "$dir/timeline/$node_id.json" '{"data":{"node":{"timelineItems":{"nodes":[]}}}}') ;;
     *'on ProjectV2Item {'*) response=$(<"$dir/item.json") ;;

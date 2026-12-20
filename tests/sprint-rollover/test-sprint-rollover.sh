@@ -54,6 +54,7 @@ cat >"$data/cards.json" <<EOF
 EOF
 
 # C1, C2, C3 and C9 move; C4 (earlier Backlog), C5 (future), C6 (In progress), C7 (no Sprint) and C8 (archived) stay
+# These are all the changes, so the rollover keeps the author and assignees of each issue.
 moves="set project=PROJ item=C1 field=F_STATUS option=O_BACKLOG
 set project=PROJ item=C1 field=F_SPRINT iteration=S3
 comment issue=ISSUE_1 body=Rolled over from Sprint 2
@@ -77,7 +78,8 @@ Dry run: would move 4 cards to Backlog in Sprint 3" \
 
 run_case "scheduled run on the day a sprint starts moves the cards, commenting only on own issues" "$script" 0 \
   "$moves" \
-  "Moved https://github.com/someone/app/issues/1 (Todo, Sprint 2) to Backlog in Sprint 3
+  "Runs as board-bot
+Moved https://github.com/someone/app/issues/1 (Todo, Sprint 2) to Backlog in Sprint 3
 Moved 4 cards to Backlog in Sprint 3" \
   "${base_env[@]}" AS_OF=2026-01-15 ONLY_ON_SPRINT_START=true
 
@@ -98,6 +100,15 @@ run_case "a failed comment warns and carries on" "$script" 0 \
 Moved 4 cards to Backlog in Sprint 3" \
   "${base_env[@]}" AS_OF=2026-01-15
 rm "$data/fail-comment"
+
+echo '{ "data": { "viewer": { "login": "SomeOne" } } }' >"$data/viewer.json"
+run_case "warns when the token is the owner's, and still moves the cards" "$script" 0 \
+  "$moves" \
+  "Runs as SomeOne
+::warning::board-token belongs to the owner (someone), so the board changes and comments show someone as the actor
+Moved 4 cards to Backlog in Sprint 3" \
+  "${base_env[@]}" AS_OF=2026-01-15
+rm "$data/viewer.json"
 
 run_case "fails when no sprint is running" "$script" 1 \
   "" \

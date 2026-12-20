@@ -5,7 +5,9 @@ description: >-
 
 inputs:
   board-token:
-    description: Classic personal access token with the `repo` and `project` scopes, usually `secrets.BOARD_TOKEN`.
+    description: >-
+      Classic personal access token of a bot account, with the `repo` and `project` scopes, usually `secrets.ROLLOVER_BOT_TOKEN`.
+      Its user is the actor of the board changes and comments.
     required: true
   owner:
     description: Login of the user that owns the project board.
