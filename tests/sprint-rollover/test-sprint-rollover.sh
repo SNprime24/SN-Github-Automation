@@ -54,15 +54,20 @@ cat >"$data/cards.json" <<EOF
 EOF
 
 # C1, C2, C3 and C9 move; C4 (earlier Backlog), C5 (future), C6 (In progress), C7 (no Sprint) and C8 (archived) stay
-moves="set project=PROJ item=C1 field=F_STATUS option=O_BACKLOG
+# These are all the changes, so the rollover keeps the author and assignees of each issue.
+# moves_by TOKEN -> the changes, with TOKEN on the comment
+moves_by() {
+  echo "set project=PROJ item=C1 field=F_STATUS option=O_BACKLOG
 set project=PROJ item=C1 field=F_SPRINT iteration=S3
-comment issue=ISSUE_1 body=Rolled over from Sprint 2
+comment token=$1 issue=ISSUE_1 body=Rolled over from Sprint 2
 set project=PROJ item=C2 field=F_STATUS option=O_BACKLOG
 set project=PROJ item=C2 field=F_SPRINT iteration=S3
 set project=PROJ item=C3 field=F_STATUS option=O_BACKLOG
 set project=PROJ item=C3 field=F_SPRINT iteration=S3
 set project=PROJ item=C9 field=F_STATUS option=O_BACKLOG
 set project=PROJ item=C9 field=F_SPRINT iteration=S3"
+}
+moves=$(moves_by fake)
 
 base_env=(SPRINT_TZ=UTC DRY_RUN=false ONLY_ON_SPRINT_START=false)
 
@@ -77,7 +82,9 @@ Dry run: would move 4 cards to Backlog in Sprint 3" \
 
 run_case "scheduled run on the day a sprint starts moves the cards, commenting only on own issues" "$script" 0 \
   "$moves" \
-  "Moved https://github.com/someone/app/issues/1 (Todo, Sprint 2) to Backlog in Sprint 3
+  "Board changes run as someone
+Comments run as someone, because comment-token is empty
+Moved https://github.com/someone/app/issues/1 (Todo, Sprint 2) to Backlog in Sprint 3
 Moved 4 cards to Backlog in Sprint 3" \
   "${base_env[@]}" AS_OF=2026-01-15 ONLY_ON_SPRINT_START=true
 
@@ -98,6 +105,13 @@ run_case "a failed comment warns and carries on" "$script" 0 \
 Moved 4 cards to Backlog in Sprint 3" \
   "${base_env[@]}" AS_OF=2026-01-15
 rm "$data/fail-comment"
+
+run_case "comments with comment-token when it is set" "$script" 0 \
+  "$(moves_by app-token)" \
+  "Board changes run as someone
+Comments run as the user of comment-token
+Moved 4 cards to Backlog in Sprint 3" \
+  "${base_env[@]}" AS_OF=2026-01-15 COMMENT_TOKEN=app-token
 
 run_case "fails when no sprint is running" "$script" 1 \
   "" \

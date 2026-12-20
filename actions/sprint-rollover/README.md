@@ -9,6 +9,28 @@ Left alone: other columns, cards with no Sprint, cards in a future sprint, archi
 
 Each moved issue in the owner's own repos gets a "Rolled over from Sprint N" comment. Issues in other people's repos, pull requests and drafts are moved without one, because comments notify people. If a comment fails, the run warns and carries on.
 
+The rollover changes only the Status and the Sprint of a card, and adds the comment. It does not change the author or the assignees of an issue.
+
+## Comment as a bot
+
+The user of each token is the actor of its changes:
+
+- `board-token` makes the board changes. With your own token, the board shows you as the actor.
+- `comment-token` writes the comments. Give it a token of the GitHub App of `refine-rough-issues`, and the comments show `<app-name>[bot]` as the author. If `comment-token` is empty, `board-token` writes the comments.
+
+The App can't make the board changes, because a GitHub App can't change a board that a user owns. The log names the actors at the start: `Board changes run as <login>`, then the actor of the comments.
+
+To set it up:
+
+1. Make the GitHub App, and add `REFINE_APP_ID` and `REFINE_APP_PRIVATE_KEY`, as [Set up the tokens](../refine-rough-issues/README.md#set-up-the-tokens) of `refine-rough-issues` tells. If you have them already, use them again.
+2. Make sure the App is installed on all the repos with issues on the board. A comment on a repo without the App fails with a warning, and the card still moves.
+3. Add the `app-token` step and `comment-token` to the caller, as in [Usage](#usage).
+4. Run the workflow by hand with **dry_run** on. Make sure the log has `Comments run as the user of comment-token`.
+
+The comments now come from the bot, so GitHub notifies you of each comment.
+
+To also make the board changes as a bot, make a separate GitHub account for the bot. Add it to the board with the **Write** role, and give its classic token to `board-token`.
+
 ## When it acts
 
 Cron can't count fortnights, so schedule it **weekly** on the weekday sprints start. A **scheduled** run does nothing unless a sprint starts today. Any other run, such as a manual one, skips that check, so it can catch up after a missed day.
@@ -41,9 +63,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # A token of the GitHub App for the comments. It ends after 1 hour.
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.REFINE_APP_ID }}
+          private-key: ${{ secrets.REFINE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
       - uses: SNprime24/SN-Github-Automation/actions/sprint-rollover@v2
         with:
           board-token: ${{ secrets.BOARD_TOKEN }}
+          comment-token: ${{ steps.app-token.outputs.token }}
           owner: your-login
           project-number: 1
           sprint-tz: UTC
@@ -59,7 +90,8 @@ None have defaults. A missing required input fails the run with an error naming 
 
 | Input | Required | What it is |
 |---|---|---|
-| `board-token` | yes | Classic personal access token with the `repo` and `project` scopes, usually `${{ secrets.BOARD_TOKEN }}`. |
+| `board-token` | yes | Classic personal access token with the `repo` and `project` scopes, usually `${{ secrets.BOARD_TOKEN }}`. Its user is the actor of the board changes. |
+| `comment-token` | no | Token for the comments, usually the GitHub App token from the `app-token` step. Its user is the author of the comments. Empty to comment with `board-token`. See [Comment as a bot](#comment-as-a-bot). |
 | `owner` | yes | Login of the **user** that owns the board. |
 | `project-number` | yes | The board's number, from its URL: `https://github.com/users/<owner>/projects/<number>`. |
 | `sprint-tz` | yes | Timezone used to decide what "today" is. |

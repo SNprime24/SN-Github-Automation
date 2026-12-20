@@ -5,8 +5,15 @@ description: >-
 
 inputs:
   board-token:
-    description: Classic personal access token with the `repo` and `project` scopes, usually `secrets.BOARD_TOKEN`.
+    description: >-
+      Classic personal access token with the `repo` and `project` scopes, usually `secrets.BOARD_TOKEN`.
+      Its user is the actor of the board changes.
     required: true
+  comment-token:
+    description: >-
+      Token for the "Rolled over" comments, usually a GitHub App token with Issues write access.
+      Its user is the actor of the comments. Empty to comment with `board-token`.
+    required: false
   owner:
     description: Login of the user that owns the project board.
     required: true
@@ -40,6 +47,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.board-token }}
+        COMMENT_TOKEN: ${{ inputs.comment-token }}
         OWNER: ${{ inputs.owner }}
         PROJECT_NUMBER: ${{ inputs.project-number }}
         SPRINT_TZ: ${{ inputs.sprint-tz }}
