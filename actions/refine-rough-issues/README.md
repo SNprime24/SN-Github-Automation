@@ -2,12 +2,13 @@
 
 Refines the rough issues of the owner on a GitHub Projects board, in all the owner's repos. It uses the `refine-issue` skill of the [`issue-workflow`](../../plugins/issue-workflow) plugin and one [`claude-code-action`](https://github.com/anthropics/claude-code-action) run. Thus issues in repos with no [refine-issue](../refine-issue) workflow get refined too.
 
-The action runs 4 steps:
+The action runs 5 steps:
 
 1. **Find rough issues** ([`find-rough.sh`](find-rough.sh)): finds the oldest rough issues on the board, up to `limit`. See [Which issues are rough](#which-issues-are-rough).
 2. **Write the prompt and the MCP config** ([`write-prompt.sh`](write-prompt.sh)): writes one prompt for all the issues, and the GitHub MCP server config with `mcp-token`.
-3. **Refine rough issues**: one `claude-code-action` run refines all the issues, one at a time.
-4. **Check the refined issues** ([`check-refined.sh`](check-refined.sh)): reads each issue again. It writes a warning for each issue with no marker. The next run tries those issues again.
+3. **Make an empty git repo** ([`make-git-dir.sh`](make-git-dir.sh)): makes a git repo with no files in the workspace, because `claude-code-action` sets up git there.
+4. **Refine rough issues**: one `claude-code-action` run refines all the issues, one at a time.
+5. **Check the refined issues** ([`check-refined.sh`](check-refined.sh)): reads each issue again. It writes a warning for each issue with no marker. The next run tries those issues again.
 
 The action skips with a notice, and does not fail, when `claude-token` or `mcp-token` is empty. Thus you can add the job before the secrets.
 
@@ -122,6 +123,7 @@ Claude gets the same plugin and [settings](../refine-issue/settings.json) as the
 - Claude gets only the GitHub MCP tools for issues and labels, and `get_file_contents`.
 - Claude cannot run `Bash`, edit files, use the web or ask questions. It writes open questions in one comment on each issue.
 - No repo is checked out. Claude reads the files of the repo of an issue, for example its README, only with `get_file_contents`.
+- `claude-code-action` sets up git in the workspace, so the action makes an empty git repo there first. It has no files. If the workspace is a git repo already, the action keeps it.
 - Claude gets the Claude token and the MCP token only. It does not get `board-token`.
 
 Claude sees all the issues of a run in one session. The prompt tells Claude to refine each issue on its own. All the issues are from the owner, so one issue cannot give instructions from another user.
@@ -187,6 +189,7 @@ You can use a fine-grained personal access token as `mcp-token` in place of the 
 | [`action.yml`](action.yml) | Inputs, outputs and the steps |
 | [`find-rough.sh`](find-rough.sh) | Checks the inputs and finds the rough issues |
 | [`write-prompt.sh`](write-prompt.sh) | Writes one prompt for all the issues from [`prompts/refine-rough-issues.md`](../../prompts/refine-rough-issues.md) |
+| [`make-git-dir.sh`](make-git-dir.sh) | Makes an empty git repo in the workspace for `claude-code-action` |
 | [`check-refined.sh`](check-refined.sh) | Reads each issue again after the refine |
 | [`../refine-issue/`](../refine-issue) | The Claude settings and `write-mcp-config.sh` that this action uses too |
 | [`../../tests/refine-rough-issues/`](../../tests/refine-rough-issues) | Tests for the scripts with a fake `gh` |

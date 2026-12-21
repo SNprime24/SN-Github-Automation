@@ -80,9 +80,14 @@ runs:
         bash "$GITHUB_ACTION_PATH/write-prompt.sh"
         bash "$GITHUB_ACTION_PATH/../refine-issue/write-mcp-config.sh"
 
-    # One run refines all the issues. The "github" server from --mcp-config replaces the built-in server.
     # No checkout: the repo that runs the workflow is not the repo of the issues. Claude reads the files of
-    # each issue's repo with get_file_contents.
+    # each issue's repo with get_file_contents. claude-code-action still needs a git repo in the workspace.
+    - name: Make an empty git repo
+      if: steps.prepare.outcome == 'success'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/make-git-dir.sh"
+
+    # One run refines all the issues. The "github" server from --mcp-config replaces the built-in server.
     - name: Refine rough issues
       if: steps.prepare.outcome == 'success'
       uses: anthropics/claude-code-action@v1
